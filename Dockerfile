@@ -6,6 +6,7 @@ COPY web/package-lock.json package-lock.json
 COPY web/tsconfig.json tsconfig.json
 COPY web/vite.config.ts vite.config.ts
 COPY web/index.html index.html
+COPY web/public public
 COPY web/src src
 RUN npm ci
 RUN npm run build
