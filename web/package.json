@@ -9,6 +9,7 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
     "mammoth": "^1.7.0",
     "markdown-it": "^14.1.0",
     "pdfjs-dist": "^4.4.168",

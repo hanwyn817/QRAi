@@ -1,40 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { Trash2 } from "lucide-react";
+import React, { useState } from "react";
+import { AdminDialog, AdminHeader, AdminList, Feedback, formatMinute, useAdminList, plans } from "../components/admin/AdminUI";
 import { api } from "../lib/api";
 
-const PLAN_OPTIONS = [
-  { value: "free" as const, label: "Free" },
-  { value: "pro" as const, label: "Pro" },
-  { value: "max" as const, label: "Max" }
-];
-
-type AdminUser = {
-  id: string;
-  email: string;
-  role: "admin" | "user";
-  plan: "free" | "pro" | "max";
-  created_at: string;
-  project_count?: number;
-  quota_remaining?: number | null;
-  quota_cycle_end?: string | null;
-  quota_is_unlimited?: boolean;
-};
-
-function formatMinute(value?: string | null) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(date);
-}
+type AdminUser = NonNullable<Awaited<ReturnType<typeof api.listUsers>>["data"]>["users"][number];
 
 function formatDate(value?: string | null) {
   if (!value) {
@@ -62,45 +31,15 @@ function formatQuotaRemaining(user: AdminUser) {
 }
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [form, setForm] = useState({ email: "", password: "", plan: "free" as const });
+  const { data, reload: loadUsers, list, matches } = useAdminList(api.listUsers);
+  const users = data?.users ?? [];
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [form, setForm] = useState({ email: "", password: "", plan: "free" as AdminUser["plan"] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [quotaEdits, setQuotaEdits] = useState<Record<string, string>>({});
-
-  const loadUsers = async () => {
-    const result = await api.listUsers();
-    if (result.data) {
-      setUsers(result.data.users);
-    }
-  };
-
-  useEffect(() => {
-    loadUsers();
-  }, []);
-
-  useEffect(() => {
-    setQuotaEdits((prev) => {
-      const next: Record<string, string> = { ...prev };
-      const seen = new Set<string>();
-      users.forEach((user) => {
-        seen.add(user.id);
-        if (user.plan === "max" || user.quota_is_unlimited) {
-          delete next[user.id];
-          return;
-        }
-        const value = typeof user.quota_remaining === "number" ? String(user.quota_remaining) : "0";
-        next[user.id] = value;
-      });
-      Object.keys(next).forEach((key) => {
-        if (!seen.has(key)) {
-          delete next[key];
-        }
-      });
-      return next;
-    });
-  }, [users]);
 
   const handleCreate = async () => {
     if (!form.email.trim() || !form.password.trim()) {
@@ -121,11 +60,14 @@ export default function AdminUsers() {
       return;
     }
     setForm({ email: "", password: "", plan: "free" });
+    setCreating(false);
     setNotice("用户已创建");
     await loadUsers();
   };
 
-  const handlePlanChange = async (userId: string, plan: "free" | "pro" | "max") => {
+  const handlePlanChange = async (user: AdminUser, plan: AdminUser["plan"]) => {
+    if (!window.confirm(`将「${user.email}」的等级变更为 ${plan.toUpperCase()}？剩余次数将按新等级重置。`)) return;
+    const userId = user.id;
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -135,12 +77,13 @@ export default function AdminUsers() {
       setError(result.error);
       return;
     }
+    clearQuota(userId);
     setNotice("用户等级已更新");
     await loadUsers();
   };
 
   const handleDelete = async (userId: string, email: string) => {
-    if (!window.confirm(`确认删除用户「${email}」？`)) {
+    if (!window.confirm(`确认删除用户「${email}」？该用户的所有项目和报告也将被删除，且无法恢复。`)) {
       return;
     }
     setLoading(true);
@@ -157,7 +100,7 @@ export default function AdminUsers() {
   };
 
   const handleQuotaUpdate = async (userId: string) => {
-    const raw = quotaEdits[userId] ?? "";
+    const raw = quotaEdits[userId] ?? users.find(u => u.id === userId)?.quota_remaining ?? 0;
     const value = Number(raw);
     if (!Number.isFinite(value) || value < 0 || !Number.isInteger(value)) {
       setError("剩余次数必须为非负整数");
@@ -172,136 +115,73 @@ export default function AdminUsers() {
       setError(result.error);
       return;
     }
+    clearQuota(userId);
     setNotice("剩余次数已更新");
     await loadUsers();
   };
 
-  const userCount = useMemo(() => users.length, [users]);
+  const clearQuota = (id: string) => {
+    setQuotaEdits(prev => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const items = users.filter(u => matches(u.email) && (!filter || filter === u.plan));
+  const busy = loading || list.pending;
+  const dismiss = () => { setError(null); setNotice(null); };
+  const options = plans.map(plan => <option key={plan.value} value={plan.value}>{plan.label}</option>);
 
   return (
-    <div className="admin-users">
-      <header className="admin-templates-header">
-        <div>
-          <h2>用户管理</h2>
-          <p className="muted">新增、删除用户并配置等级。</p>
-        </div>
-        <div className="admin-templates-meta">
-          <span className="muted">用户总数</span>
-          <strong>{userCount}</strong>
-        </div>
-      </header>
-
-      <div className="admin-users-grid">
-        <section className="card">
-          <div className="section-header">
-            <h3>新增用户</h3>
-            <span className="muted">默认为 Free</span>
-          </div>
-          <div className="form-grid admin-form-grid">
-            <label>
-              邮箱
-              <input value={form.email} onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))} />
-            </label>
-            <label>
-              初始密码
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-              />
-            </label>
-            <label>
-              等级
-              <select
-                value={form.plan}
-                onChange={(e) => setForm((prev) => ({ ...prev, plan: e.target.value as typeof form.plan }))}
-              >
-                {PLAN_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {error ? <div className="error">{error}</div> : null}
-          {notice ? <div className="info">{notice}</div> : null}
-          <div className="admin-actions">
-            <button onClick={handleCreate} disabled={loading}>
-              {loading ? "保存中..." : "创建用户"}
-            </button>
-            <span className="muted small">删除用户前需先清理其项目。</span>
-          </div>
-        </section>
-
-        <section className="card">
-          <div className="section-header">
-            <h3>用户列表</h3>
-            <span className="muted">按创建时间排序</span>
-          </div>
-          {users.length === 0 ? (
-            <div className="empty">暂无用户</div>
-          ) : (
-            <div className="user-grid">
-              {users.map((user) => (
-                <div key={user.id} className="user-card">
-                  <div className="user-meta">
-                    <strong>{user.email}</strong>
-                    <div className="muted small">创建：{formatMinute(user.created_at)}</div>
-                    <div className="muted small">项目数：{user.project_count ?? 0}</div>
-                    <div className="muted small">剩余次数：{formatQuotaRemaining(user)}</div>
-                    <div className="muted small">截止：{formatDate(user.quota_cycle_end)}</div>
-                  </div>
-                  <div className="user-actions">
-                    {user.plan === "max" || user.quota_is_unlimited ? (
-                      <span className="muted small">Max 用户不限次数</span>
-                    ) : (
-                      <div className="quota-edit">
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={quotaEdits[user.id] ?? ""}
-                          onChange={(e) =>
-                            setQuotaEdits((prev) => ({ ...prev, [user.id]: e.target.value }))
-                          }
-                          disabled={loading}
-                        />
-                        <button
-                          className="mini-button"
-                          onClick={() => handleQuotaUpdate(user.id)}
-                          disabled={loading}
-                        >
-                          更新次数
-                        </button>
-                      </div>
-                    )}
-                    <select
-                      value={user.plan}
-                      onChange={(e) => handlePlanChange(user.id, e.target.value as "free" | "pro" | "max")}
-                      disabled={loading}
-                    >
-                      {PLAN_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className="mini-button danger"
-                      onClick={() => handleDelete(user.id, user.email)}
-                      disabled={loading || user.role === "admin"}
-                      title={user.role === "admin" ? "管理员账号不可删除" : ""}
-                    >
-                      删除
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+    <div className="admin-page">
+      <AdminHeader title="用户管理" description="管理用户等级和评估次数。切换等级会按新等级重置配额。" create="新增用户"
+        disabled={busy} onCreate={() => { dismiss(); setCreating(true); }}/>
+      {!creating && <Feedback error={error} notice={notice} dismiss={dismiss}/>}
+      <AdminList label="用户列表" list={list} total={users.length} count={items.length} placeholder="搜索邮箱"
+        reset={() => setFilter("")} filters={
+          <select aria-label="筛选等级" value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">全部等级</option>{options}
+          </select>
+        }>
+        <table className="admin-table users">
+          <thead><tr><th>用户 / 创建时间</th><th>等级</th><th>项目数</th><th>剩余次数</th><th>截止日期</th><th>操作</th></tr></thead>
+          <tbody>{items.map(user => (
+            <tr key={user.id}>
+              <td><div className="identity">
+                <span className="symbol avatar">{user.email.slice(0,1).toUpperCase()}</span>
+                <div><strong>{user.email}</strong><small>{user.role === "admin" && <b>管理员</b>}{formatMinute(user.created_at)}</small></div>
+              </div></td>
+              <td data-title="等级"><select aria-label={`${user.email} 的等级`} value={user.plan} disabled={busy}
+                onChange={e => handlePlanChange(user, e.target.value as AdminUser["plan"])}>{options}</select></td>
+              <td data-title="项目数">{user.project_count ?? 0}</td>
+              <td data-title="剩余次数">
+                {user.plan === "max" || user.quota_is_unlimited ? "不限" :
+                  <form className="quota" onSubmit={e => { e.preventDefault(); handleQuotaUpdate(user.id); }}>
+                    <input type="number" min="0" step="1" aria-label={`${user.email} 的剩余次数`} disabled={busy}
+                      value={quotaEdits[user.id] ?? user.quota_remaining ?? 0}
+                      onChange={e => setQuotaEdits(prev => ({ ...prev, [user.id]: e.target.value }))}/>
+                    <button disabled={busy}>更新次数</button>
+                    {quotaEdits[user.id] !== undefined && <small>当前 {formatQuotaRemaining(user)}</small>}
+                  </form>}
+              </td>
+              <td data-title="截止日期">{formatDate(user.quota_cycle_end)}</td>
+              <td><div className="row-actions">
+                <button className="remove" disabled={busy || user.role === "admin"}
+                  title={user.role === "admin" ? "管理员账号不可删除" : undefined}
+                  onClick={() => handleDelete(user.id, user.email)}><Trash2/>删除</button>
+              </div></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </AdminList>
+      {creating && <AdminDialog title="新增用户" submit="创建用户" busy={loading} onSave={handleCreate} error={error}
+        onCancel={() => { dismiss(); setCreating(false); setForm({ email: "", password: "", plan: "free" }); }}>
+        <label>邮箱<input autoComplete="off" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}/></label>
+        <label>初始密码<input type="password" autoComplete="new-password" value={form.password}
+          onChange={e => setForm({ ...form, password: e.target.value })}/></label>
+        <label>等级<select value={form.plan} onChange={e => setForm({ ...form, plan: e.target.value as AdminUser["plan"] })}>{options}</select></label>
+      </AdminDialog>}
     </div>
   );
 }

@@ -1,27 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import { CloudUpload, Copy, FileText, Pencil, Trash2 } from "lucide-react";
+import { renderMarkdown } from "../lib/markdown";
+import React, { useState } from "react";
+import { AdminDialog, AdminHeader, AdminList, Feedback, formatMinute, useAdminList } from "../components/admin/AdminUI";
 import { api } from "../lib/api";
 
-function formatMinute(value?: string | null) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(date);
-}
-
 export default function AdminTemplates() {
-  const [templates, setTemplates] = useState<
-    Array<{ id: string; name: string; description: string | null; updated_at?: string }>
-  >([]);
+  const { data, reload: loadTemplates, list, matches } = useAdminList(api.listTemplates);
+  const templates = data?.templates ?? [];
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -29,22 +15,10 @@ export default function AdminTemplates() {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editContent, setEditContent] = useState("");
-  const editSectionRef = useRef<HTMLDivElement | null>(null);
-  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [preview, setPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const loadTemplates = async () => {
-    const result = await api.listTemplates();
-    if (result.data) {
-      setTemplates(result.data.templates);
-    }
-  };
-
-  useEffect(() => {
-    loadTemplates();
-  }, []);
 
   const handleUpload = async () => {
     if (!name.trim() || !file) {
@@ -67,6 +41,7 @@ export default function AdminTemplates() {
     setName("");
     setDescription("");
     setFile(null);
+    setCreating(false);
     setNotice("模板已上传");
     await loadTemplates();
   };
@@ -85,9 +60,7 @@ export default function AdminTemplates() {
     setEditName(result.data.name);
     setEditDescription(result.data.description ?? "");
     setEditContent(result.data.content ?? "");
-    requestAnimationFrame(() => {
-      editSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    setPreview(false);
   };
 
   const handleEditCancel = () => {
@@ -196,7 +169,7 @@ export default function AdminTemplates() {
       setError("导入文件不是有效的 JSON");
       return;
     }
-    const templates = Array.isArray((payload as { templates?: unknown }).templates)
+    const templates = Array.isArray((payload as { templates?: unknown } | null)?.templates)
       ? ((payload as { templates: Array<{ name: string; description?: string | null; content: string }> }).templates ?? [])
       : null;
     if (!templates) {
@@ -214,159 +187,60 @@ export default function AdminTemplates() {
     await loadTemplates();
   };
 
+  const items = templates.filter(t => matches(t.name, t.description, t.id));
+  const dismiss = () => { setError(null); setNotice(null); };
+  const busy = loading || list.pending;
+
   return (
-    <div className="admin-templates">
-      <header className="admin-templates-header">
+    <div className="admin-page">
+      <AdminHeader title="模板管理" description="维护项目可选的 Markdown 报告模板。" create="上传模板"
+        disabled={busy} onCreate={() => { dismiss(); setCreating(true); }}
+        transfer={{ onImport: handleImportFile, onExport: handleExport }}/>
+      {!creating && !editingId && <Feedback notice={notice} error={error} dismiss={dismiss}/>}
+      <AdminList label="模板列表" list={list} total={templates.length} count={items.length} placeholder="搜索名称、描述或 ID">
+        <table className="admin-table templates">
+          <thead><tr><th>模板名称</th><th>描述</th><th>更新时间</th><th>操作</th></tr></thead>
+          <tbody>{items.map(item => (
+            <tr key={item.id}>
+              <td><div className="identity"><span className="symbol"><FileText/></span>
+                <div><strong>{item.name}</strong><small>{item.id}</small></div>
+              </div></td>
+              <td data-title="描述">{item.description || "暂无描述"}</td>
+              <td data-title="更新时间">{formatMinute(item.updated_at)}</td>
+              <td><div className="row-actions">
+                <button disabled={busy} onClick={() => handleEditStart(item.id)}><Pencil/>编辑</button>
+                <button disabled={busy} onClick={() => handleDuplicate(item.id, item.name)}><Copy/>复制</button>
+                <button className="remove" disabled={busy} onClick={() => handleDelete(item.id, item.name)}><Trash2/>删除</button>
+              </div></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </AdminList>
+      {creating && <AdminDialog title="上传模板" submit="确认上传" onSave={handleUpload}
+        busy={loading} error={error} onCancel={() => { dismiss(); setCreating(false); setName(""); setDescription(""); setFile(null); }}>
+        <label>模板名称<input value={name} onChange={e => setName(e.target.value)}/></label>
+        <label>模板描述<input value={description} placeholder="选填，说明适用场景" onChange={e => setDescription(e.target.value)}/></label>
+        <label className="template-file"><CloudUpload/>
+          <strong>{file?.name || "点击选择或拖入 Markdown 文件"}</strong>
+          <small>仅支持 .md 文件</small>
+          <input type="file" aria-label="Markdown 文件" accept=".md" onChange={e => setFile(e.target.files?.[0] ?? null)}/>
+        </label>
+      </AdminDialog>}
+      {editingId && <AdminDialog title="编辑模板" submit="保存修改" wide onSave={handleEditSave}
+        busy={loading} error={error} onCancel={() => { dismiss(); handleEditCancel(); }}>
+        <div className="admin-pair">
+          <label>模板名称<input value={editName} onChange={e => setEditName(e.target.value)}/></label>
+          <label>模板描述<input value={editDescription} onChange={e => setEditDescription(e.target.value)}/></label>
+        </div>
         <div>
-          <h2>模板管理</h2>
-          <p className="muted">上传、维护并管理评估报告模板。</p>
-        </div>
-        <div className="admin-templates-side">
-          <div className="admin-templates-meta">
-            <span className="muted">模板总数</span>
-            <strong>{templates.length}</strong>
+          <div className="view-options">
+            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>编辑正文</button>
+            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>预览</button>
           </div>
-          <div className="admin-actions">
-            <button className="mini-button" onClick={handleExport} disabled={loading}>
-              导出
-            </button>
-            <button
-              className="mini-button"
-              onClick={() => importInputRef.current?.click()}
-              disabled={loading}
-            >
-              导入
-            </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept="application/json"
-              onChange={handleImportFile}
-              style={{ display: "none" }}
-            />
-          </div>
+          {preview ? <div className="template-body markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(editContent) }}/>
+            : <textarea className="template-body" aria-label="模板内容" value={editContent} onChange={e => setEditContent(e.target.value)}/>}
         </div>
-      </header>
-
-      <div className="admin-templates-grid">
-      <section className="card">
-        <div className="section-header">
-          <h3>上传模板</h3>
-          <span className="muted">仅管理员可见</span>
-        </div>
-        <div className="form-grid admin-form-grid">
-          <label>
-            模板名称
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label>
-            模板描述
-            <input value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-          <label>
-            Markdown 文件
-            <input
-              type="file"
-              accept=".md"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-            <span className="muted small">{file ? `已选择：${file.name}` : "仅支持 .md 文件"}</span>
-          </label>
-        </div>
-        {error ? <div className="error">{error}</div> : null}
-        {notice ? <div className="info">{notice}</div> : null}
-        <div className="admin-actions">
-          <button onClick={handleUpload} disabled={loading}>
-            {loading ? "上传中..." : "上传模板"}
-          </button>
-          <span className="muted small">上传后模板可在项目中直接选择。</span>
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="section-header">
-          <h3>模板列表</h3>
-          <span className="muted">按更新时间排序</span>
-        </div>
-        {templates.length === 0 ? (
-          <div className="empty">暂无模板</div>
-        ) : (
-          <div className="template-grid">
-            {templates.map((template) => (
-              <div key={template.id} className="template-card">
-                <div className="template-card-header">
-                  <h4>{template.name}</h4>
-                  <div className="inline-actions">
-                    <button
-                      className="mini-button"
-                      onClick={() => handleEditStart(template.id)}
-                      disabled={loading}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      className="mini-button"
-                      onClick={() => handleDuplicate(template.id, template.name)}
-                      disabled={loading}
-                    >
-                      复制
-                    </button>
-                    <button
-                      className="mini-button danger"
-                      onClick={() => handleDelete(template.id, template.name)}
-                      disabled={loading}
-                    >
-                      删除
-                    </button>
-                  </div>
-                </div>
-                <p className="muted">{template.description || "无描述"}</p>
-                <div className="template-meta">
-                  <span className="muted">更新：{formatMinute(template.updated_at)}</span>
-                  <code className="muted">{template.id}</code>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-      {editingId ? (
-        <section className="card" ref={editSectionRef}>
-          <div className="section-header">
-            <h3>编辑模板</h3>
-            <span className="muted">修改名称、描述或内容</span>
-          </div>
-          <div className="form-grid admin-form-grid">
-            <label>
-              模板名称
-              <input value={editName} onChange={(e) => setEditName(e.target.value)} />
-            </label>
-            <label>
-              模板描述
-              <input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
-            </label>
-            <label className="span-full">
-              模板内容
-              <textarea
-                value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
-                placeholder="编辑模板内容"
-              />
-            </label>
-          </div>
-          {error ? <div className="error">{error}</div> : null}
-          {notice ? <div className="info">{notice}</div> : null}
-          <div className="admin-actions">
-            <button onClick={handleEditSave} disabled={loading}>
-              {loading ? "保存中..." : "保存修改"}
-            </button>
-            <button className="ghost" onClick={handleEditCancel} disabled={loading}>
-              取消
-            </button>
-          </div>
-        </section>
-      ) : null}
-      </div>
+      </AdminDialog>}
     </div>
   );
 }

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" fill="none">
+ <defs>
+  <linearGradient id="edge"><stop stop-color="#639bff"/><stop offset=".25" stop-color="#c6ebff"/><stop offset=".48" stop-color="#80beff"/><stop offset=".54" stop-color="#448bff"/><stop offset="1" stop-color="#1955e9"/></linearGradient>
+  <linearGradient id="ice" x2=".8" y2="1"><stop stop-color="#f6fdff"/><stop offset="1" stop-color="#90c4ff"/></linearGradient>
+  <linearGradient id="face" x1=".2" x2=".8" y2="1"><stop stop-color="#81d9ff"/><stop offset=".43" stop-color="#348aff"/><stop offset="1" stop-color="#1548ea"/></linearGradient>
+  <linearGradient id="white" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#deefff"/></linearGradient>
+  <filter id="blur" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+  <pattern id="grid" width="124" height="62" patternUnits="userSpaceOnUse"><path d="M0 31 62 0l62 31-62 31Z" stroke="#86b3fe" stroke-opacity=".32"/></pattern>
+  <path id="plate" d="M-118 -6 -12 -58Q0 -64 12 -58L118 -6Q130 0 118 6L12 58Q0 64 -12 58L-118 6Q-130 0 -118 -6Z"/>
+  <g id="layer">
+   <path fill="url(#edge)" d="M-124 0v11q0 3 6 6L-12 69q12 6 24 0l106-52q6-3 6-6V0Z"/>
+   <use href="#plate" fill="url(#ice)" stroke="white" stroke-width="2"/>
+  </g>
+  <path id="shield" d="M0 -91Q32 -69 75 -62v61Q75 60 0 101Q-75 60 -75 -1v-61Q-32 -69 0 -91Z"/>
+  <path id="spark" d="M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12" fill="white"/>
+ </defs>
+ <path fill="url(#grid)" d="M0 0h600v320H0z"/>
+ <g stroke="#fff" stroke-width="2"><path d="m0 248 124-62 186 93 248-124 62 31M62 31l248 124L620 0M124 310l186-93 186 93"/><path stroke-dasharray="5 5" d="m62 155 124-62 310 155 124-62"/></g>
+ <g fill="#619dff" stroke="white" stroke-width="2"><circle cx="124" cy="186" r="5"/><circle cx="496" cy="248" r="5"/><circle cx="558" cy="155" r="4"/><circle cx="186" cy="93" r="4"/></g>
+ <g transform="translate(310 224)">
+  <ellipse cy="24" rx="132" ry="47" fill="#377bf8" opacity=".35" filter="url(#blur)"/>
+  <use href="#layer" opacity=".72"/>
+  <use href="#layer" y="-17"/>
+  <use href="#plate" y="-17" transform="scale(.88)" fill="url(#face)" opacity=".75"/>
+  <use href="#layer" y="-35" opacity=".86"/>
+  <use href="#plate" y="-42" transform="scale(.83)" stroke="white"/>
+  <ellipse cy="-25" rx="55" ry="15" fill="#1358ec" filter="url(#blur)"/>
+ </g>
+ <g transform="translate(305 119) skewY(-8) scale(.93 1)" stroke-linejoin="round">
+  <use href="#shield" x="11" y="4" fill="url(#edge)" stroke="#438aff" stroke-width="5"/>
+  <use href="#shield" fill="url(#ice)" stroke="#fff" stroke-width="4"/>
+  <use href="#shield" transform="scale(.9)" fill="url(#face)" stroke="#b6eeff" stroke-width="2"/>
+  <path d="M0 -81Q28 -62 66 -55V0Q66 50 0 90Z" fill="#1242e9" opacity=".2"/>
+  <path d="m-32 2 21 22 47-47" stroke="#155aea" stroke-width="17" transform="translate(2 5)"/>
+  <path d="m-32 2 21 22 47-47" stroke="url(#white)" stroke-width="16"/>
+ </g>
+ <g transform="translate(142 88) skewY(16)">
+  <rect x="-5" y="4" width="62" height="74" rx="10" fill="#81b7fc"/>
+  <rect width="62" height="74" rx="10" fill="url(#white)" stroke="white" stroke-width="2"/>
+  <path d="M13 19h19M13 33h36M13 44h36M13 55h24" stroke="#86b9ff" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <g transform="translate(422 128) skewY(-20)">
+  <rect x="5" y="4" width="78" height="66" rx="12" fill="#7cafff"/>
+  <rect width="78" height="66" rx="12" fill="url(#white)" stroke="white" stroke-width="2"/>
+  <path d="M20 48V36m18 12V26m18 22V15" stroke="url(#face)" stroke-width="10" stroke-linecap="round"/>
+ </g>
+ <use href="#spark" x="212" y="57"/><use href="#spark" x="419" y="77"/><use href="#spark" x="163" y="239"/>
+</svg>

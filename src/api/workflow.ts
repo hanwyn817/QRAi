@@ -112,11 +112,13 @@ export function summarizeTemplateRequirements(templateContent: string | null): s
   return raw.length > 240 ? `${raw.slice(0, 240)}...` : raw;
 }
 
+type ContextOptions = { onStage?: (message: string) => void; signal?: AbortSignal };
+
 export async function buildWorkflowContext(
   embeddingModel: ModelRuntimeConfig | null,
   input: ReportInput,
   evidenceTopK = 8,
-  options?: { onStage?: (message: string) => void }
+  options?: ContextOptions
 ): Promise<WorkflowContext> {
   const scope = input.scope?.trim() || "（未填写）";
   const background = input.background?.trim() || "（未填写）";
@@ -192,12 +194,13 @@ async function buildEvidenceChunks(
   literatureTexts: SourceText[],
   query: string,
   topK: number,
-  options?: { onStage?: (message: string) => void }
+  options?: ContextOptions
 ): Promise<EvidenceChunk[]> {
   if (hasEmbeddingConfig(embeddingModel)) {
     try {
       return await buildEmbeddingEvidence(embeddingModel, sopTexts, literatureTexts, query, topK, options);
     } catch (err) {
+      options?.signal?.throwIfAborted();
       const message = err instanceof Error ? err.message : String(err);
       options?.onStage?.(`向量检索失败，已降级为关键词检索：${message}`);
       const queryTokens = extractKeywords(query);
@@ -223,11 +226,11 @@ async function buildEmbeddingEvidence(
   literatureTexts: SourceText[],
   query: string,
   topK: number,
-  options?: { onStage?: (message: string) => void }
+  options?: ContextOptions
 ): Promise<EvidenceChunk[]> {
   options?.onStage?.("向量化中...");
   const queryVariants = buildQueryVariants(query);
-  const queryEmbeddings = await getEmbeddings(embeddingModel, queryVariants);
+  const queryEmbeddings = await getEmbeddings(embeddingModel, queryVariants, options?.signal);
   if (queryEmbeddings.length === 0) {
     return [];
   }
@@ -243,7 +246,8 @@ async function buildEmbeddingEvidence(
     queryEmbeddings,
     topK,
     queryTokens,
-    queryPhrases
+    queryPhrases,
+    options?.signal
   );
   const literatureChunks = await collectChunksByEmbedding(
     embeddingModel,
@@ -252,7 +256,8 @@ async function buildEmbeddingEvidence(
     queryEmbeddings,
     topK,
     queryTokens,
-    queryPhrases
+    queryPhrases,
+    options?.signal
   );
   return [...sopChunks, ...literatureChunks];
 }
@@ -264,7 +269,8 @@ async function collectChunksByEmbedding(
   queryEmbeddings: number[][],
   topK: number,
   queryTokens: string[] = [],
-  queryPhrases: string[] = []
+  queryPhrases: string[] = [],
+  signal?: AbortSignal
 ): Promise<EvidenceChunk[]> {
   const chunks: EvidenceChunk[] = [];
   const chunkTexts: string[] = [];
@@ -278,7 +284,7 @@ async function collectChunksByEmbedding(
   if (chunkTexts.length === 0) {
     return [];
   }
-  const embeddings = await getEmbeddings(embeddingModel, chunkTexts);
+  const embeddings = await getEmbeddings(embeddingModel, chunkTexts, signal);
   if (embeddings.length !== chunkTexts.length) {
     throw new Error("Embedding 返回数量不匹配");
   }
@@ -337,7 +343,8 @@ function maxCosineSimilarity(vectors: number[][], embedding: number[]): number {
 
 async function getEmbeddings(
   embeddingModel: ModelRuntimeConfig | null,
-  inputs: string[]
+  inputs: string[],
+  signal?: AbortSignal
 ): Promise<number[][]> {
   if (inputs.length === 0) {
     return [];
@@ -378,6 +385,7 @@ async function getEmbeddings(
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`
       },
+      signal,
       body: JSON.stringify({ model, input: batch })
     });
     if (!response.ok) {

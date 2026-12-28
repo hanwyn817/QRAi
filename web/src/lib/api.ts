@@ -22,13 +22,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<ApiRespo
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: "include",
-    ...options,
-    headers
-  });
-
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      ...options,
+      headers
+    });
+    text = await response.text();
+  } catch (error) {
+    if (options?.signal?.aborted) throw error;
+    return { data: null, error: "无法连接服务器，请检查网络后重试" };
+  }
   let payload: unknown = null;
   if (text) {
     try {
@@ -38,7 +44,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<ApiRespo
     }
   }
 
-  if (!response.ok) {
+  if (!response.ok || (text && payload === null)) {
     return { data: null, error: (payload as any)?.error ?? "请求失败" };
   }
 

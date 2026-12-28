@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112" fill="none">
+ <defs>
+  <linearGradient id="folder" x2=".4" y2="1"><stop stop-color="#d8ecff"/><stop offset="1" stop-color="#86baff"/></linearGradient>
+ </defs>
+ <ellipse cx="80" cy="97" rx="62" ry="6" fill="#edf4ff"/>
+ <path d="M23 39q0-7 7-7h32l11 10h52q7 0 7 7v39q0 8-8 8H33q-7 0-7-7Z" fill="#5697f9"/>
+ <g transform="rotate(-9 80 50)"><rect x="44" y="18" width="67" height="65" rx="6" fill="white" stroke="#c5e1ff" stroke-width="2"/><path d="M55 31h32M55 40h44M55 49h24" stroke="#bad8ff" stroke-width="4" stroke-linecap="round"/></g>
+ <path d="M27 89 20 56q-1-7 6-7h35l10 8h60q6 0 4 7l-6 26q-1 6-7 6H35q-7 0-8-7Z" fill="url(#folder)" stroke="#eaf5ff"/>
+ <circle cx="120" cy="82" r="21" fill="#3779fa" stroke="white" stroke-width="3"/>
+ <path d="M114 80v-4a6 6 0 0 1 12 0v4" stroke="white" stroke-width="3"/><rect x="110" y="79" width="20" height="13" rx="3" fill="white"/><path stroke="#3779fa" stroke-width="3" d="M120 84v4"/>
+ <path stroke="#acd2ff" stroke-width="3" stroke-linecap="round" d="M23 14v10m-5-5h10m105 7v10m-5-5h10"/><circle cx="9" cy="72" r="3" fill="#c7e3ff"/>
+</svg>

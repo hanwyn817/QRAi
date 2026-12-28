@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { ModelRuntimeConfig } from "./types";
 import {
   buildRiskControlPrompt,
@@ -736,16 +737,6 @@ function ensureNotAborted(signal?: AbortSignal) {
   }
 }
 
-async function sleep(ms: number, signal?: AbortSignal) {
-  if (signal?.aborted) {
-    throw new Error("请求已取消");
-  }
-  await new Promise<void>((resolve) => setTimeout(resolve, ms));
-  if (signal?.aborted) {
-    throw new Error("请求已取消");
-  }
-}
-
 async function runWorkflow(
   models: ModelContext,
   input: ReportInput,
@@ -756,6 +747,7 @@ async function runWorkflow(
   handlers?.onStep?.("context", "running");
   const contextStages: string[] = [];
   const context = await buildWorkflowContext(models.embedding ?? null, input, undefined, {
+    signal,
     onStage: (message) => {
       contextStages.push(message);
       handlers?.onContextStage?.(message);
@@ -775,7 +767,7 @@ async function runWorkflow(
   );
   const contextDelayMs = Number.parseInt(process.env.CONTEXT_STAGE_DELAY_MS ?? "0", 10);
   if (Number.isFinite(contextDelayMs) && contextDelayMs > 0) {
-    await sleep(contextDelayMs, signal);
+    await delay(contextDelayMs, undefined, { signal });
   }
   handlers?.onStep?.("context", "done");
 

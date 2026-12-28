@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { ClipboardList, Paperclip, FileText, Sparkles, History, ExternalLink, Trash2, X, ChevronRight } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { extractTextFromFile } from "../lib/fileText";
 import { renderMarkdown } from "../lib/markdown";
@@ -7,7 +8,7 @@ import { ReportHeader } from "../components/project/ReportHeader";
 import { ModelSettings } from "../components/project/ModelSettings";
 import { UploadPanel } from "../components/project/UploadPanel";
 import { ProjectSettings } from "../components/project/ProjectSettings";
-import { GenerationPanel } from "../components/project/GenerationPanel";
+import { GenerationPanel, type RunPhase, type WorkflowStepStatus } from "../components/project/GenerationPanel";
 
 const RISK_METHODS = ["五因素法", "流程法"];
 const EVAL_TOOLS = [
@@ -44,7 +45,6 @@ const WORKFLOW_STEPS = [
   { id: "control_plan", label: "制定控制计划" },
   { id: "rendering", label: "报告渲染" }
 ];
-type WorkflowStepStatus = "pending" | "running" | "done" | "error";
 const VISIBLE_STEP_IDS = new Set(WORKFLOW_STEPS.map((step) => step.id));
 type StepOutput = { raw: string; parsed: any | null };
 
@@ -101,6 +101,14 @@ export default function ProjectDetail() {
   const projectId = id ?? "";
   const apiBase = import.meta.env.VITE_API_BASE ?? "";
 
+  const [section, setSection] = useState<"info" | "files" | "template">("info");
+  const [loadError, setLoadError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [templateSource, setTemplateSource] = useState("");
+  const [templateError, setTemplateError] = useState("");
+  const [templatePending, setTemplatePending] = useState(false);
+  const [templateRetry, setTemplateRetry] = useState(0);
   const [projectTitle, setProjectTitle] = useState("");
   const [status, setStatus] = useState("");
   const [inputs, setInputs] = useState({
@@ -136,13 +144,16 @@ export default function ProjectDetail() {
       model_name?: string | null;
     }>
   >([]);
-  const [isStreaming, setIsStreaming] = useState(false);
+  const [phase, setPhase] = useState<RunPhase | null>(null);
+  const isStreaming = phase === "connecting" || phase === "queued" || phase === "running" || phase === "stopping";
+  const [run, setRun] = useState<{ started: number; model: string; version?: number; reportId?: string }>({ started: 0, model: "" });
+  const [runDetail, setRunDetail] = useState("");
+  const [tokens, setTokens] = useState<number | null>(null);
   const [streamContent, setStreamContent] = useState("");
-  const [stepStats, setStepStats] = useState<Record<string, { totalChars: number; speed: string }>>({});
   const [stepOutputs, setStepOutputs] = useState<Record<string, StepOutput>>({});
-  const [activeStepId, setActiveStepId] = useState<string | null>(null);
-  const [stepErrors, setStepErrors] = useState<Record<string, string>>({});
-  const [globalErrorMessage, setGlobalErrorMessage] = useState<string | null>(null);
+  const [currentStep, setCurrentStep] = useState<string | null>(null);
+  const [reviewStep, setReviewStep] = useState<string | null>(null);
+  const activeStepId = reviewStep ?? currentStep;
   const [contextStageMessage, setContextStageMessage] = useState<string | null>(null);
   const [contextStageLog, setContextStageLog] = useState<string[]>([]);
   const [contextEvidence, setContextEvidence] = useState<
@@ -163,33 +174,15 @@ export default function ProjectDetail() {
   });
   const [dragOver, setDragOver] = useState({ sop: false, literature: false });
   const [message, setMessage] = useState<string | null>(null);
-  const [quotaToast, setQuotaToast] = useState<string | null>(null);
+  const [quotaInfo, setQuotaInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [highlightedReportId, setHighlightedReportId] = useState<string | null>(null);
-  const streamRef = useRef<HTMLDivElement | null>(null);
-  const streamPanelRef = useRef<HTMLDivElement | null>(null);
-  const stepsRef = useRef<HTMLDivElement | null>(null);
-  const autoScrollRef = useRef(true);
-  const stepStartTimesRef = useRef<Record<string, number>>({});
+  const stepTimes = useRef<Record<string, { start: number; end?: number }>>({});
   const abortControllerRef = useRef<AbortController | null>(null);
-  const hasReportContentRef = useRef(false);
-  const quotaToastTimerRef = useRef<number | null>(null);
-  const hasWorkflowActivity = workflowSteps.some((step) => step.status !== "pending");
-  const hasLlmOutput = Object.keys(stepOutputs).length > 0;
-  const showWorkflowPanel = isStreaming || Boolean(streamContent) || hasLlmOutput || hasWorkflowActivity;
-  const activeStats = stepStats[activeStepId ?? "rendering"] ?? { totalChars: 0, speed: "0.0" };
-  const [stepsHeight, setStepsHeight] = useState(0);
-  const stepsObserverRef = useRef<ResizeObserver | null>(null);
-  const runningStepId = useMemo(
-    () => workflowSteps.find((step) => step.status === "running")?.id ?? null,
-    [workflowSteps]
-  );
-
   useEffect(() => {
     return () => {
-      if (quotaToastTimerRef.current) {
-        window.clearTimeout(quotaToastTimerRef.current);
-      }
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
     };
   }, []);
 
@@ -215,25 +208,9 @@ export default function ProjectDetail() {
     return stepOutputs[activeStepId]?.raw.length ?? 0;
   }, [activeStepId, stepOutputs, streamContent]);
 
-  const getStepOutputLength = (stepId: string | null) => {
-    if (!stepId) {
-      return 0;
-    }
-    if (stepId === "rendering") {
-      return streamContent.length;
-    }
-    return stepOutputs[stepId]?.raw.length ?? 0;
-  };
-
-  const updateStatsForStep = (stepId: string, totalChars: number) => {
-    const startedAt = stepStartTimesRef.current[stepId] ?? Date.now();
-    const elapsedSeconds = Math.max((Date.now() - startedAt) / 1000, 0.5);
-    const speed = (totalChars / elapsedSeconds).toFixed(1);
-    setStepStats((prev) => ({
-      ...prev,
-      [stepId]: { totalChars, speed }
-    }));
-  };
+  const timing = activeStepId ? stepTimes.current[activeStepId] : undefined;
+  const seconds = timing ? Math.max(0.5, ((timing.end ?? Date.now()) - timing.start) / 1000) : 0;
+  const speed = seconds ? (activeOutputLength / seconds).toFixed(1) : "0";
 
   const selectedTemplate = useMemo(() => {
     return templates.find((template) => template.id === inputs.templateId) ?? null;
@@ -248,10 +225,36 @@ export default function ProjectDetail() {
     }
     return textModels[0]?.id ?? "";
   }, [inputs.textModelId, modelDefaults.text, textModels]);
-  const selectedTextModel = useMemo(() => {
-    return textModels.find((model) => model.id === resolvedTextModelId) ?? null;
-  }, [resolvedTextModelId, textModels]);
-  const startDisabled = loading || !resolvedTextModelId;
+  const startDisabled = loading || !resolvedTextModelId || templatePending || !!templateError;
+  const draftChanged = templateDraft !== templateSource;
+  const editInput = (key: keyof typeof inputs, value: string) => {
+    setInputs(prev => ({ ...prev, [key]: value }));
+    setDirty(true);
+    if (message === "设置已保存") setMessage(null);
+  };
+
+  useEffect(() => {
+    if (!dirty && !draftChanged && !isStreaming) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    // Router links don't trigger beforeunload. Keep in-page jumps and new tabs available.
+    const confirmExit = (event: MouseEvent) => {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (!link || link.target === "_blank" || link.pathname === location.pathname) return;
+      const prompt = isStreaming ? "评估进行中，确定离开当前页面？" : "离开后将丢失未保存的修改，确定离开？";
+      if (!window.confirm(prompt)) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", confirmExit, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", confirmExit, true);
+    };
+  }, [dirty, draftChanged, isStreaming]);
+
   const streamHtml = useMemo(() => renderMarkdown(streamContent), [streamContent]);
   const activeStepLabel = useMemo(() => {
     return WORKFLOW_STEPS.find((step) => step.id === activeStepId)?.label ?? "";
@@ -264,11 +267,12 @@ export default function ProjectDetail() {
     return stepOutputs[activeStepId]?.parsed ?? null;
   }, [activeStepId, stepOutputs]);
 
+  const activeRaw = activeStepId ? stepOutputs[activeStepId]?.raw : undefined;
   const activePartialOutput = useMemo(() => {
     if (!activeStepId || activeStepId === "rendering") {
       return null;
     }
-    const raw = stepOutputs[activeStepId]?.raw ?? "";
+    const raw = activeRaw ?? "";
     if (!raw) {
       return null;
     }
@@ -625,7 +629,7 @@ export default function ProjectDetail() {
       return draft ? [...results, { actions: [draft], _partial: true }] : results;
     }
     return null;
-  }, [activeStepId, stepOutputs]);
+  }, [activeStepId, activeRaw]);
 
   const sopProgress = uploadState.sop.total
     ? Math.round((uploadState.sop.done / uploadState.sop.total) * 100)
@@ -633,50 +637,6 @@ export default function ProjectDetail() {
   const literatureProgress = uploadState.literature.total
     ? Math.round((uploadState.literature.done / uploadState.literature.total) * 100)
     : 0;
-
-  useEffect(() => {
-    if (!isStreaming) {
-      return;
-    }
-    const el = streamRef.current;
-    if (!el || !autoScrollRef.current) {
-      return;
-    }
-    el.scrollTop = el.scrollHeight;
-  }, [isStreaming, activeOutputLength]);
-
-  useEffect(() => {
-    if (!showWorkflowPanel) {
-      return;
-    }
-    const el = stepsRef.current;
-    if (!el) {
-      return;
-    }
-    const updateHeight = () => {
-      const nextHeight = Math.max(el.getBoundingClientRect().height, 0);
-      if (Number.isFinite(nextHeight) && nextHeight > 0) {
-        setStepsHeight(Math.round(nextHeight));
-      }
-    };
-    updateHeight();
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-    stepsObserverRef.current?.disconnect();
-    const observer = new ResizeObserver(() => updateHeight());
-    observer.observe(el);
-    stepsObserverRef.current = observer;
-    return () => observer.disconnect();
-  }, [showWorkflowPanel, workflowSteps.length]);
-
-  useEffect(() => {
-    if (!activeStepId) {
-      return;
-    }
-    const length = getStepOutputLength(activeStepId);
-    updateStatsForStep(activeStepId, length);
-  }, [activeStepId, streamContent, stepOutputs]);
 
   useEffect(() => {
     if (!highlightedReportId) {
@@ -688,18 +648,24 @@ export default function ProjectDetail() {
     return () => window.clearTimeout(timer);
   }, [highlightedReportId]);
 
-  const loadProject = async () => {
+  const loadProject = async (initial = false) => {
     if (!projectId) {
       return;
     }
     const result = await api.getProject(projectId);
     if (!result.data) {
+      if (initial) setLoadError(result.error ?? "项目加载失败");
+      else setMessage(result.error ?? "项目刷新失败");
       return;
     }
     setProjectTitle(result.data.project.title);
     setStatus(result.data.project.status);
     setFiles(result.data.files);
     setReports(result.data.reports);
+    // Refreshing files and versions must preserve edits in the form.
+    if (!initial) return result.data.reports;
+    setReady(true);
+    setLoadError("");
     setInputs({
       scope: result.data.inputs?.scope ?? "",
       background: result.data.inputs?.background ?? "",
@@ -714,6 +680,7 @@ export default function ProjectDetail() {
 
   const loadTemplates = async () => {
     const result = await api.listTemplates();
+    if (result.error) setMessage(result.error);
     if (result.data) {
       setTemplates(result.data.templates);
     }
@@ -721,6 +688,7 @@ export default function ProjectDetail() {
 
   const loadModels = async () => {
     const result = await api.listModels();
+    if (result.error) setMessage(result.error);
     if (result.data) {
       setModels(result.data.models);
       setModelDefaults(result.data.defaults);
@@ -728,21 +696,30 @@ export default function ProjectDetail() {
   };
 
   useEffect(() => {
-    loadProject();
+    loadProject(true);
     loadTemplates();
     loadModels();
   }, [projectId]);
 
   useEffect(() => {
-    if (!inputs.templateId || templateDraft) {
-      return;
-    }
-    api.getTemplate(inputs.templateId).then((result) => {
-      if (result.data?.content) {
-        setTemplateDraft(result.data.content);
+    setTemplateSource("");
+    setTemplateDraft("");
+    setTemplateError("");
+    setTemplatePending(Boolean(inputs.templateId));
+    if (!inputs.templateId) return;
+    let active = true;
+    api.getTemplate(inputs.templateId).then(({ data, error }) => {
+      if (!active) return;
+      setTemplatePending(false);
+      if (!data) {
+        setTemplateError(error ?? "无法加载所选模板");
+        return;
       }
+      setTemplateDraft(data.content);
+      setTemplateSource(data.content);
     });
-  }, [inputs.templateId, templateDraft]);
+    return () => { active = false; };
+  }, [inputs.templateId, templateRetry]);
 
   useEffect(() => {
     if (!resolvedTextModelId) {
@@ -764,33 +741,14 @@ export default function ProjectDetail() {
     );
   };
 
-  const appendStreamText = (text: string, options?: { replace?: boolean; resetTimer?: boolean }) => {
-    if (!text) {
-      return;
-    }
-    if (options?.resetTimer) {
-      stepStartTimesRef.current.rendering = Date.now();
-    }
-    setStreamContent((prev) => {
-      const next = options?.replace ? text : prev + text;
-      updateStatsForStep("rendering", next.length);
-      return next;
-    });
-  };
-
   const renderStructuredTable = () => {
     const output = activeStructuredOutput ?? activePartialOutput;
     if (activeStepId === "context") {
-      const stageText = contextStageLog.length > 0 ? contextStageLog.join(" / ") : "";
       return (
         <div className="context-evidence">
-          <div className="stream-hint">
-            {stageText
-              ? `准备上下文：${stageText}`
-              : contextStageMessage
-                ? `准备上下文：${contextStageMessage}`
-                : "准备上下文处理中..."}
-          </div>
+          {!contextMeta && <div className="stream-hint">
+            {isStreaming && currentStep === "context" ? contextStageMessage || "正在整理评估资料…" : "暂无检索结果"}
+          </div>}
           {contextStageLog.length > 0 ? (
             <div className="context-stage-log">
               {contextStageLog.map((item, index) => (
@@ -825,7 +783,9 @@ export default function ProjectDetail() {
         </div>
       );
     }
+    const generating = isStreaming && workflowSteps.some(step => step.id === activeStepId && step.status === "running");
     if (!output) {
+      if (!generating) return <div className="stream-hint">该步骤暂无可展示的结果。</div>;
       return (
         <div className="stream-hint">
           {activeStepLabel ? `${activeStepLabel} 输出生成中...` : "结构化输出生成中..."}
@@ -835,7 +795,7 @@ export default function ProjectDetail() {
     if (activeStepId === "hazard_identification") {
       const items = Array.isArray((output as any).items) ? (output as any).items : [];
       if (items.length === 0) {
-        return <div className="stream-hint">正在输出危害源识别结果...</div>;
+        return <div className="stream-hint">{generating ? "正在输出危害源识别结果…" : "暂无危害源识别结果"}</div>;
       }
       return (
         <table className="workflow-table">
@@ -863,7 +823,7 @@ export default function ProjectDetail() {
     if (activeStepId === "fmea_scoring") {
       const rows = Array.isArray((output as any).rows) ? (output as any).rows : [];
       if (rows.length === 0) {
-        return <div className="stream-hint">正在输出 FMEA 评分...</div>;
+        return <div className="stream-hint">{generating ? "正在输出 FMEA 评分…" : "暂无 FMEA 评分"}</div>;
       }
       return (
         <table className="workflow-table">
@@ -900,7 +860,7 @@ export default function ProjectDetail() {
       if (rows.length === 0) {
         return (
           <div className="stream-hint">
-            {stepStatus === "done" ? "未识别需要控制的风险项。" : "正在输出风险控制结果..."}
+            {stepStatus === "done" ? "未识别需要控制的风险项。" : generating ? "正在输出风险控制结果…" : "暂无风险控制结果"}
           </div>
         );
       }
@@ -976,7 +936,7 @@ export default function ProjectDetail() {
       if (flattened.length === 0) {
         return (
           <div className="stream-hint">
-            {stepStatus === "done" ? "暂无控制计划可生成。" : "正在输出控制计划..."}
+            {stepStatus === "done" ? "暂无控制计划可生成。" : generating ? "正在输出控制计划…" : "暂无控制计划"}
           </div>
         );
       }
@@ -1010,53 +970,28 @@ export default function ProjectDetail() {
     return <div className="stream-hint">该阶段暂无可展示的结构化输出。</div>;
   };
 
-  const handleSaveInputs = async (patch: Partial<typeof inputs>) => {
-    if (!projectId) {
-      return false;
-    }
-    const processStepsText =
-      typeof patch.processStepsText === "string" ? patch.processStepsText : inputs.processStepsText;
-    const textModelId =
-      typeof patch.textModelId === "string" ? patch.textModelId : inputs.textModelId;
+  const handleSaveAll = async () => {
+    if (!projectId) return false;
+    const { processStepsText, ...settings } = inputs;
     setLoading(true);
     const result = await api.updateProjectInputs(projectId, {
-      scope: patch.scope,
-      background: patch.background,
-      objective: patch.objective,
-      riskMethod: patch.riskMethod,
-      evalTool: patch.evalTool,
-      processSteps: parseProcessStepsText(processStepsText),
-      templateId: patch.templateId,
-      textModelId
+      ...settings,
+      processSteps: parseProcessStepsText(processStepsText)
     });
     setLoading(false);
     if (result.error) {
       setMessage(result.error);
       return false;
     }
-    setInputs((prev) => ({ ...prev, ...patch }));
-    setMessage("已保存");
+    setDirty(false);
+    setMessage("设置已保存");
     return true;
   };
 
-  const handleSaveAll = async () => {
-    await handleSaveInputs({
-      scope: inputs.scope,
-      background: inputs.background,
-      objective: inputs.objective,
-      riskMethod: inputs.riskMethod,
-      evalTool: inputs.evalTool,
-      processStepsText: inputs.processStepsText,
-      templateId: inputs.templateId
-    });
-  };
-
-  const handleTemplateSelect = async (templateId: string) => {
-    setInputs((prev) => ({ ...prev, templateId }));
-    const template = await api.getTemplate(templateId);
-    if (template.data?.content) {
-      setTemplateDraft(template.data.content);
-    }
+  const handleTemplateSelect = (templateId: string) => {
+    if (inputs.templateId === templateId) return;
+    if (draftChanged && !window.confirm("切换模板会清除当前的正文修改，是否继续？")) return;
+    editInput("templateId", templateId);
   };
 
   const handleUploadFiles = async (type: "sop" | "literature", fileList: FileList) => {
@@ -1095,6 +1030,7 @@ export default function ProjectDetail() {
       ...prev,
       [type]: { total: filesArray.length, done: 0, active: true }
     }));
+    const failures: string[] = [];
     for (const file of filesArray) {
       let extractedText = "";
       try {
@@ -1125,7 +1061,7 @@ export default function ProjectDetail() {
       }
       const result = await api.uploadProjectFile(projectId, form);
       if (result.error) {
-        setMessage(result.error);
+        failures.push(`${file.name}：${result.error}`);
       }
       setUploadState((prev) => ({
         ...prev,
@@ -1141,7 +1077,7 @@ export default function ProjectDetail() {
       [type]: { ...prev[type], active: false }
     }));
     const totalExtractedChars = extractSummaries.reduce((total, item) => total + (item.meta.extractedChars || 0), 0);
-    let message = `提取文本长度：${totalExtractedChars}`;
+    let message = `已上传 ${filesArray.length - failures.length} 个文件，提取 ${totalExtractedChars} 个字符`;
     if (emptyExtracts.length > 0) {
       const detail = emptyExtracts
         .map((item) => {
@@ -1157,7 +1093,7 @@ export default function ProjectDetail() {
         .join("；");
       message += `；以下文件未提取到可检索文本，将不会参与检索：${detail}`;
     }
-    setMessage(message);
+    setMessage(failures.length ? `上传失败：${failures.join("；")}。${message}` : message);
     await loadProject();
   };
 
@@ -1178,16 +1114,6 @@ export default function ProjectDetail() {
     await loadProject();
   };
 
-  const showQuotaToast = (text: string) => {
-    setQuotaToast(text);
-    if (quotaToastTimerRef.current) {
-      window.clearTimeout(quotaToastTimerRef.current);
-    }
-    quotaToastTimerRef.current = window.setTimeout(() => {
-      setQuotaToast(null);
-    }, 3500);
-  };
-
   const handleCreateReport = async () => {
     if (!projectId) {
       return;
@@ -1196,30 +1122,43 @@ export default function ProjectDetail() {
       setMessage("暂无可用模型，请联系管理员配置默认模型。");
       return;
     }
+    if (dirty && !(await handleSaveAll())) return;
     setLoading(true);
-    setIsStreaming(true);
+    setPhase("connecting");
+    setRun({ started: Date.now(), model: textModels.find(model => model.id === resolvedTextModelId)?.name ?? "" });
+    setRunDetail("");
+    setTokens(null);
+    setQuotaInfo(null);
     setStreamContent("");
-    setStepStats({});
     setStepOutputs({});
-    setActiveStepId(null);
-    setStepErrors({});
-    setGlobalErrorMessage(null);
+    setCurrentStep(null);
+    setReviewStep(null);
     setContextStageMessage(null);
     setContextStageLog([]);
     setContextEvidence([]);
     setContextMeta(null);
     resetWorkflowSteps();
-    hasReportContentRef.current = false;
-    stepStartTimesRef.current = {};
-    autoScrollRef.current = true;
-    requestAnimationFrame(() => {
-      streamPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    abortControllerRef.current?.abort();
+    stepTimes.current = {};
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
     setMessage(null);
+    let reportId: string | undefined;
+    let lastStep: string | undefined;
     let finished = false;
+
+    const finish = (outcome: "completed" | "failed" | "interrupted" | "stopped", detail = "") => {
+      if (finished || abortControllerRef.current !== abortController) return;
+      finished = true;
+      abortControllerRef.current = null;
+      if (lastStep && stepTimes.current[lastStep]) stepTimes.current[lastStep].end ??= Date.now();
+      setLoading(false);
+      setRunDetail(detail);
+      setPhase(outcome);
+      if (outcome === "completed") {
+        if (reportId) setHighlightedReportId(reportId);
+        setWorkflowSteps(prev => prev.map(step => step.status === "running" ? { ...step, status: "done" } : step));
+      }
+    };
 
     try {
       const response = await fetch(`${apiBase}/api/projects/${projectId}/reports/stream`, {
@@ -1232,9 +1171,13 @@ export default function ProjectDetail() {
 
       if (!response.ok || !response.body) {
         const text = await response.text();
-        setLoading(false);
-        setIsStreaming(false);
-        setMessage(text || "启动评估失败");
+        let reason = text;
+        try {
+          reason = JSON.parse(text)?.error || text;
+        } catch {
+          // Some upstream errors are plain text.
+        }
+        finish("failed", reason || "启动评估失败");
         return;
       }
 
@@ -1266,6 +1209,11 @@ export default function ProjectDetail() {
         if (!payload) {
           return;
         }
+        if (finished || abortController.signal.aborted) return;
+        if (eventName === "queued" || eventName === "start" || eventName === "done") {
+          if (typeof payload.reportId === "string") reportId = payload.reportId;
+          setRun(prev => ({ ...prev, reportId, version: payload.version ?? prev.version }));
+        }
         if (eventName === "queued") {
           const position = Number(payload.position ?? 0);
           const totalQueued = Number(payload.totalQueued ?? 0);
@@ -1274,11 +1222,13 @@ export default function ProjectDetail() {
           const concurrencyLabel = concurrency > 0 ? `并发上限 ${concurrency}` : "不限并发";
           const totalLabel = totalQueued > 0 ? `队列中共有 ${totalQueued} 个任务` : "";
           const detail = [positionLabel, concurrencyLabel, totalLabel].filter(Boolean).join("，");
-          setMessage(`排队中：${detail}`);
+          setPhase("queued");
+          setRunDetail(detail);
           return;
         }
         if (eventName === "start") {
-          setMessage("评估已开始，报告生成中...");
+          setPhase("running");
+          setRunDetail("");
           const quota = payload.quota as {
             remaining?: number | null;
             cycleEnd?: string;
@@ -1289,9 +1239,9 @@ export default function ProjectDetail() {
               quota.isUnlimited ? "不限" : typeof quota.remaining === "number" ? `${quota.remaining}` : "-";
             const cycleEndLabel = quota.cycleEnd ? formatDate(quota.cycleEnd) : "-";
             if (cycleEndLabel && cycleEndLabel !== "-") {
-              showQuotaToast(`截至${cycleEndLabel}剩余 ${remainingLabel} 次`);
+              setQuotaInfo(`截至 ${cycleEndLabel} 剩余 ${remainingLabel} 次`);
             } else {
-              showQuotaToast(`剩余 ${remainingLabel} 次`);
+              setQuotaInfo(`剩余 ${remainingLabel} 次`);
             }
           }
         }
@@ -1309,13 +1259,12 @@ export default function ProjectDetail() {
           }
           updateWorkflowStep(stepId, status);
           if (status === "running") {
-            const label = WORKFLOW_STEPS.find((step) => step.id === stepId)?.label ?? stepId;
-            setMessage(`正在执行：${label}`);
-            setActiveStepId(stepId);
-            stepStartTimesRef.current[stepId] = Date.now();
-            if (stepId === "context") {
-              setContextStageMessage(null);
-            }
+            lastStep = stepId;
+            setCurrentStep(stepId);
+            stepTimes.current[stepId] = { start: Date.now() };
+            if (stepId === "context") setContextStageMessage(null);
+          } else if (stepTimes.current[stepId]) {
+            stepTimes.current[stepId].end = Date.now();
           }
           return;
         }
@@ -1324,12 +1273,7 @@ export default function ProjectDetail() {
           if (!delta) {
             return;
           }
-          if (!hasReportContentRef.current) {
-            hasReportContentRef.current = true;
-            appendStreamText(delta, { replace: true, resetTimer: true });
-            return;
-          }
-          appendStreamText(delta);
+          setStreamContent(prev => prev + delta);
           return;
         }
         if (eventName === "llm") {
@@ -1348,9 +1292,6 @@ export default function ProjectDetail() {
               } catch {
                 parsed = null;
               }
-            }
-            if (activeStepId === stepId) {
-              updateStatsForStep(stepId, raw.length);
             }
             return { ...prev, [stepId]: { raw, parsed } };
           });
@@ -1409,41 +1350,23 @@ export default function ProjectDetail() {
           });
           return;
         }
-        if (eventName === "usage") {
-          setMessage(`生成中，已统计 Token：${payload.total_tokens ?? "-"}`);
+        if (eventName === "usage" || eventName === "done") {
+          const total = payload.usage?.total_tokens ?? payload.total_tokens;
+          if (typeof total === "number") setTokens(total);
         }
         if (eventName === "done") {
-          finished = true;
-          setMessage("评估完成");
-          setLoading(false);
-          setIsStreaming(false);
-          abortControllerRef.current = null;
-          if (typeof payload.reportId === "string") {
-            setHighlightedReportId(payload.reportId);
-          }
-          setWorkflowSteps((prev) =>
-            prev.map((step) => (step.status === "running" ? { ...step, status: "done" } : step))
-          );
-          loadProject();
+          finish("completed");
+          void loadProject();
         }
         if (eventName === "error") {
-          finished = true;
-          const errorMessage = typeof payload.message === "string" ? payload.message : "评估失败";
-          setMessage(errorMessage);
-          setLoading(false);
-          setIsStreaming(false);
-          abortControllerRef.current = null;
-          setWorkflowSteps((prev) =>
-            prev.map((step) => (step.status === "running" ? { ...step, status: "error" } : step))
-          );
-          const targetStep = activeStepId ?? runningStepId ?? "unknown";
-          setStepErrors((prev) => ({ ...prev, [targetStep]: errorMessage }));
-          setGlobalErrorMessage(errorMessage);
+          finish("failed", typeof payload.message === "string" ? payload.message : "未收到错误详情");
+          void loadProject();
         }
       };
 
       while (true) {
         const { value, done } = await reader.read();
+        abortController.signal.throwIfAborted();
         if (done) {
           break;
         }
@@ -1469,41 +1392,43 @@ export default function ProjectDetail() {
         }
       }
       if (!finished) {
-        setLoading(false);
-        setIsStreaming(false);
-        abortControllerRef.current = null;
-        loadProject();
+        finish("interrupted", "未收到完成通知，请查看报告版本确认结果。");
+        void loadProject();
       }
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        setMessage("评估已停止");
-        setLoading(false);
-        setIsStreaming(false);
-        abortControllerRef.current = null;
-        setWorkflowSteps((prev) =>
-          prev.map((step) => (step.status === "running" ? { ...step, status: "error" } : step))
-        );
-        loadProject();
+      if (abortControllerRef.current !== abortController || finished) return;
+      if (!abortController.signal.aborted) {
+        finish("interrupted", "无法继续接收输出，请检查网络并查看报告版本。");
+        void loadProject();
         return;
       }
-      setLoading(false);
-      setIsStreaming(false);
-      abortControllerRef.current = null;
-      setMessage(error instanceof Error ? error.message : "启动评估失败");
+      // Cancelling the HTTP stream is asynchronous on the server. A report may
+      // have finished before the disconnect arrived, so check its actual status.
+      for (const delay of [150, 400, 900]) {
+        await new Promise(resolve => window.setTimeout(resolve, delay));
+        if (abortControllerRef.current !== abortController) return;
+        const versions = await loadProject();
+        const saved = versions?.find(item => item.id === reportId);
+        if (saved?.status === "aborted") {
+          finish("stopped", "本页保留已收到的内容，未生成完整报告。");
+          return;
+        }
+        if (saved?.status === "completed" || saved?.status === "failed") {
+          finish(saved.status, saved.status === "completed" ? "停止前报告已生成，请查看完整报告。" : "请查看报告版本了解详情。");
+          return;
+        }
+        if (!reportId) break;
+      }
+      finish("interrupted", "已断开预览，尚未确认服务端是否停止。请刷新报告版本核对结果。");
     }
   };
 
   const handleStopReport = () => {
-    if (!isStreaming) {
-      return;
-    }
-    setMessage("正在停止评估...");
-    abortControllerRef.current?.abort();
-  };
-
-  const handleOpenReport = (reportId: string) => {
-    const url = `/reports/${reportId}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    const controller = abortControllerRef.current;
+    if (!controller || controller.signal.aborted) return;
+    setPhase("stopping");
+    setRunDetail("");
+    controller.abort();
   };
 
   const handleDeleteReport = async (reportId: string, version: number) => {
@@ -1529,226 +1454,133 @@ export default function ProjectDetail() {
     await loadProject();
   };
 
+  if (!ready) {
+    return <div className="empty" role="status">
+      {loadError || "正在加载项目…"}
+      {loadError && <p><Link className="link" to="/">返回工作台</Link>　<button onClick={() => loadProject(true)}>重试</button></p>}
+    </div>;
+  }
+
+  const sections = [
+    { id: "info", label: "评估信息", icon: ClipboardList },
+    { id: "files", label: "参考资料", icon: Paperclip },
+    { id: "template", label: "报告模板", icon: FileText }
+  ] as const;
+  const selectSection = (next: typeof section) => {
+    setSection(next);
+    requestAnimationFrame(() => document.getElementById("editor")?.scrollIntoView({ block: "start" }));
+  };
+  const statusLabels: Record<string, string> = {
+    completed: "已完成", running: "生成中", failed: "失败", aborted: "已停止", pending: "待处理"
+  };
+
   return (
     <div className="project-detail">
-      <ReportHeader
-        title={projectTitle}
-        status={status}
-        loading={loading}
-        isStreaming={isStreaming}
-        startDisabled={startDisabled}
-        onSaveAll={handleSaveAll}
-        onCreateReport={handleCreateReport}
-        onStopReport={handleStopReport}
-        modelSelectNode={
-          <ModelSettings
-            className="inline"
-            models={textModels}
-            value={resolvedTextModelId}
-            onChange={(val) => setInputs((prev) => ({ ...prev, textModelId: val }))}
-            disabled={loading}
-          />
-        }
-      />
-      {quotaToast ? <div className="quota-toast">{quotaToast}</div> : null}
-      {message ? <div className="info">{message}</div> : null}
+      <ReportHeader title={projectTitle} status={status} loading={loading} dirty={dirty}
+        isStreaming={isStreaming} reportCount={reports.length} onSaveAll={handleSaveAll}/>
+      {message && <div className="project-notice" role="status">
+        <span>{message}</span>
+        <button aria-label="关闭提示" onClick={() => setMessage(null)}><X size={17}/></button>
+      </div>}
 
-      <section className="card">
-        <div className="section-header tight">
-          <div>
-            <h3>评估输入</h3>
-          </div>
-        </div>
+      {phase && <GenerationPanel key={run.started} {...run} phase={phase}
+        steps={workflowSteps} current={currentStep} selected={reviewStep} review={setReviewStep}
+        detail={runDetail} quota={quotaInfo} tokens={tokens} chars={activeOutputLength} speed={speed}
+        onStop={handleStopReport} onClose={() => setPhase(null)}>
+        {activeStepId === "rendering" ? streamContent
+          ? <div className="markdown-body" dangerouslySetInnerHTML={{ __html: streamHtml }}/>
+          : <div className="stream-hint">{isStreaming ? "报告生成中…" : "暂无报告内容"}</div>
+          : renderStructuredTable()}
+      </GenerationPanel>}
 
-        <div className="input-grid">
-          <ProjectSettings
-            inputs={inputs as any}
-            onInputChange={(key, value) => setInputs((prev) => ({ ...prev, [key]: value }))}
-            riskMethods={RISK_METHODS}
-            evalTools={EVAL_TOOLS}
-          />
-
-          <UploadPanel
-            title="上传 SOP 文件"
-            description="用于体现现有控制措施与管理规定，可选上传。"
-            type="sop"
-            files={files}
-            dragOver={dragOver.sop}
-            uploadState={uploadState.sop}
-            progress={sopProgress}
-            onDragChange={(type, active) => setDragOver((prev) => ({ ...prev, [type]: active }))}
-            onDropFiles={handleUploadFiles}
-            onDeleteFile={handleDeleteFile}
-          />
-
-          <UploadPanel
-            title="上传文献资料"
-            description="用于识别风险点与控制措施，可选上传。"
-            type="literature"
-            files={files}
-            dragOver={dragOver.literature}
-            uploadState={uploadState.literature}
-            progress={literatureProgress}
-            onDragChange={(type, active) => setDragOver((prev) => ({ ...prev, [type]: active }))}
-            onDropFiles={handleUploadFiles}
-            onDeleteFile={handleDeleteFile}
-          />
-
-          <div className="form-section span-12">
-            <div className="section-header compact">
-              <div>
-                <h4>模板选择与编辑</h4>
-                <p className="muted">编辑结果仅对当前项目生效，不回写模板库。</p>
-              </div>
-            </div>
-            <div className="template-picker">
-              <div className="template-list">
-                {templates.length === 0 ? (
-                  <div className="muted">暂无可用模板，请联系管理员上传。</div>
-                ) : (
-                  templates.map((template) => (
-                    <button
-                      key={template.id}
-                      className={inputs.templateId === template.id ? "template-item active" : "template-item"}
-                      onClick={() => handleTemplateSelect(template.id)}
-                    >
-                      <strong>{template.name}</strong>
-                      <span className="muted">{template.description || "无描述"}</span>
-                    </button>
-                  ))
-                )}
-              </div>
-              <div className="template-editor">
-                <label>
-                  模板内容（可编辑）
-                  <textarea
-                    value={templateDraft}
-                    onChange={(e) => setTemplateDraft(e.target.value)}
-                    placeholder="选择模板后可在此编辑"
-                  />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div className="form-section span-8 action-panel">
-            <div className="summary">
-              <div>
-                <strong>当前项目：</strong>
-                <span>{projectTitle}</span>
-              </div>
-              <div>
-                <strong>方法/工具：</strong>
-                <span>
-                  {inputs.riskMethod} + {inputs.evalTool}
-                </span>
-              </div>
-              <div>
-                <strong>模板：</strong>
-                <span>{selectedTemplate ? selectedTemplate.name : "未选择模板"}</span>
-              </div>
-              <div>
-                <strong>模型：</strong>
-                <span>{selectedTextModel ? `${selectedTextModel.name} · ${selectedTextModel.model_name}` : "未选择模型"}</span>
-              </div>
-            </div>
-          </div>
-          <div className="form-section span-4 action-panel">
-            <div className="action-buttons">
-              <button className="ghost" onClick={handleSaveAll} disabled={loading}>
-                保存项目设置
+      {!isStreaming && <div className="project-layout">
+        <section id="editor" className="sheet">
+          <div className="editor-nav" role="group" aria-label="项目内容">
+            {sections.map(({ id, label, icon: Icon }) => (
+              <button key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
+                <Icon size={17}/>{label}
               </button>
-              <div className="action-row">
-                <ModelSettings
-                  className="compact"
-                  models={textModels}
-                  value={resolvedTextModelId}
-                  onChange={(val) => setInputs((prev) => ({ ...prev, textModelId: val }))}
-                  disabled={loading}
-                />
-                <button onClick={handleCreateReport} disabled={startDisabled}>
-                  {loading ? "评估中..." : "开始评估"}
-                </button>
-              </div>
-              {isStreaming ? (
-                <button className="danger" onClick={handleStopReport}>
-                  停止评估
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="section-header">
-          <h3>报告版本</h3>
-          <span className="muted">点击版本在新窗口查看详情</span>
-        </div>
-        {showWorkflowPanel ? (
-          <GenerationPanel
-            isStreaming={isStreaming}
-            activeStats={activeStats}
-            workflowSteps={workflowSteps as any}
-            activeStepId={activeStepId}
-            onStepSelect={setActiveStepId}
-            contextStageMessage={contextStageMessage}
-            stepErrors={stepErrors}
-            globalErrorMessage={globalErrorMessage}
-            stepsHeight={stepsHeight}
-            streamContent={streamContent}
-            streamHtml={streamHtml}
-            stepsRef={stepsRef}
-            streamRef={streamRef}
-            autoScrollRef={autoScrollRef}
-            streamPanelRef={streamPanelRef}
-            renderStructuredTable={renderStructuredTable}
-          />
-        ) : null}
-        {reports.length === 0 ? (
-          <div className="empty">暂无报告版本</div>
-        ) : (
-          <div className="report-list">
-            {reports.map((report) => (
-              <div
-                key={report.id}
-                className={`report-item ${highlightedReportId === report.id ? "highlight" : ""}`}
-                onClick={() => handleOpenReport(report.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    handleOpenReport(report.id);
-                  }
-                }}
-              >
-                <div className="report-meta">
-                  <span>版本 {report.version}</span>
-                  <span className="muted">{formatMinute(report.created_at)}</span>
-                  {report.model_name ? <span className="muted">模型：{report.model_name}</span> : null}
-                  <span className="muted">
-                    Token: {report.total_tokens ?? "-"}{" "}
-                    {report.prompt_tokens || report.completion_tokens
-                      ? `(${report.prompt_tokens ?? "-"} / ${report.completion_tokens ?? "-"})`
-                      : ""}
-                  </span>
-                </div>
-                <div className="report-actions">
-                  <span className={`status-pill status-${report.status}`}>{report.status}</span>
-                  <button
-                    className="mini-button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      handleDeleteReport(report.id, report.version);
-                    }}
-                  >
-                    删除
-                  </button>
-                </div>
-              </div>
             ))}
           </div>
-        )}
+          <fieldset disabled={loading} className="editor-body" aria-label={sections.find(item => item.id === section)?.label}>
+            {section === "info" && <ProjectSettings inputs={inputs} onInputChange={editInput}
+              riskMethods={RISK_METHODS} evalTools={EVAL_TOOLS}/>}
+            {section === "files" && <div className="uploads">
+              {(["sop", "literature"] as const).map(type => (
+                <UploadPanel key={type} type={type} disabled={loading}
+                  title={type === "sop" ? "SOP 文件" : "文献资料"}
+                  description={type === "sop" ? "用于了解现有控制措施与管理规定。" : "用于识别风险点与控制措施。"}
+                  files={files} dragOver={dragOver[type]} uploadState={uploadState[type]}
+                  progress={type === "sop" ? sopProgress : literatureProgress}
+                  onDragChange={(key, active) => setDragOver(prev => ({ ...prev, [key]: active }))}
+                  onDropFiles={handleUploadFiles} onDeleteFile={handleDeleteFile}/>
+              ))}
+            </div>}
+            {section === "template" && <div className="template-workspace">
+              <label>报告模板
+                <select value={inputs.templateId} onChange={e => handleTemplateSelect(e.target.value)}>
+                  <option value="">不使用模板</option>
+                  {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              {selectedTemplate?.description && <p>{selectedTemplate.description}</p>}
+              {!templates.length && <p>暂无可用模板，可直接填写正文或联系管理员添加。</p>}
+              {templateError && <div role="alert">{templateError} <button className="subtle" onClick={() => setTemplateRetry(n => n + 1)}>重试</button></div>}
+              <label>模板正文
+                <textarea value={templateDraft} disabled={templatePending || !!templateError}
+                  onChange={e => setTemplateDraft(e.target.value)}
+                  placeholder={templatePending ? "正在载入模板…" : "选择上方模板或输入自定义内容"}/>
+              </label>
+              <p>保存设置仅记录模板选择。正文修改用于本次评估，离开页面后不会保留。</p>
+              {draftChanged && <button className="subtle" onClick={() => {
+                if (window.confirm("放弃正文修改并恢复原文？")) setTemplateDraft(templateSource);
+              }}>恢复原文</button>}
+            </div>}
+          </fieldset>
+        </section>
+
+        <aside className="sheet assessment-summary">
+          <h2><Sparkles size={20}/>评估配置</h2>
+          <ModelSettings models={textModels} value={resolvedTextModelId} disabled={loading}
+            onChange={value => editInput("textModelId", value)}/>
+          <dl>
+            <div><dt>识别方法</dt><dd>{inputs.riskMethod}</dd></div>
+            <div><dt>评估工具</dt><dd>{inputs.evalTool}</dd></div>
+            <div><dt>参考资料</dt><dd><button onClick={() => selectSection("files")}>{files.length} 个文件<ChevronRight size={15}/></button></dd></div>
+            <div><dt>报告模板</dt><dd><button onClick={() => selectSection("template")}>
+              {templateError ? "加载失败" : draftChanged ? "已自定义" : selectedTemplate?.name || "未选择"}<ChevronRight size={15}/>
+            </button></dd></div>
+          </dl>
+          {!resolvedTextModelId && <p>暂无可用模型，请联系管理员配置。</p>}
+          {templateError && <p>请重新加载或更换报告模板。</p>}
+          <button className="run" onClick={handleCreateReport} disabled={startDisabled}>
+            <Sparkles size={17}/>{dirty ? "保存并开始评估" : "开始评估"}
+          </button>
+          <small>每次评估会生成新的报告版本</small>
+        </aside>
+      </div>}
+
+      <section className="sheet history" id="versions">
+        <h2><History size={20}/>报告版本 <small>{reports.length}</small></h2>
+        {phase === "interrupted" && <button className="subtle" onClick={() => loadProject()}>刷新报告版本</button>}
+        {!reports.length && <div className="no-versions"><FileText size={23}/>暂无报告，开始评估后可在这里查看历史版本。</div>}
+        {reports.map(report => (
+          <article key={report.id} className={highlightedReportId === report.id ? "new-version" : ""}>
+            <a href={`/reports/${report.id}`} target="_blank" rel="noopener noreferrer">
+              <strong>版本 {report.version}<ExternalLink size={15}/></strong>
+              <span className={`status-pill status-${report.status}`}>{statusLabels[report.status] ?? report.status}</span>
+              <time>{formatMinute(report.created_at)}</time>
+              {report.model_name && <span>{report.model_name}</span>}
+              <span>Token {report.total_tokens ?? "—"}
+                {report.prompt_tokens || report.completion_tokens
+                  ? `（输入 ${report.prompt_tokens ?? "—"} / 输出 ${report.completion_tokens ?? "—"}）` : ""}
+              </span>
+            </a>
+            <button disabled={loading} aria-label={`删除版本 ${report.version}`} onClick={() => handleDeleteReport(report.id, report.version)}>
+              <Trash2 size={16}/>
+            </button>
+          </article>
+        ))}
       </section>
     </div>
   );

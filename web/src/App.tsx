@@ -1,5 +1,6 @@
 import React from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { LayoutDashboard, CreditCard } from "lucide-react";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
@@ -37,18 +38,18 @@ function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="brand">
+        <Link className="brand" to="/">
+          <img src="/mark.svg" alt="" width="36" height="36" />
           <span className="brand-mark">QRAi</span>
-          <span className="brand-tag">AI质量风险评估工作台</span>
-        </div>
-        <nav className="app-nav">
-          <Link to="/">首页</Link>
-          <Link to="/pricing">价格</Link>
+        </Link>
+        <nav className="app-nav" aria-label="主导航">
+          <NavLink to="/" end><LayoutDashboard size={17}/>工作台</NavLink>
+          <NavLink to="/pricing"><CreditCard size={18}/>价格方案</NavLink>
           {user?.role === "admin" ? (
             <>
-              <Link to="/admin/templates">模板管理</Link>
-              <Link to="/admin/models">模型管理</Link>
-              <Link to="/admin/users">用户管理</Link>
+              <NavLink to="/admin/templates">模板管理</NavLink>
+              <NavLink to="/admin/models">模型管理</NavLink>
+              <NavLink to="/admin/users">用户管理</NavLink>
             </>
           ) : null}
         </nav>
@@ -62,7 +63,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           ) : (
             <>
               <Link className="ghost" to="/login">登录</Link>
-              <Link className="ghost" to="/register">注册</Link>
+              <Link className="primary" to="/register">免费注册</Link>
             </>
           )}
         </div>

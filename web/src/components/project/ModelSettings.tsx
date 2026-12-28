@@ -21,6 +21,7 @@ export function ModelSettings({ className, models, value, onChange, disabled }: 
         <div className={`model-select ${className ?? ""}`.trim()}>
             <span className="muted small">评估模型（OpenAI 兼容）</span>
             <select
+                aria-label="评估模型"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 disabled={noModels || disabled}

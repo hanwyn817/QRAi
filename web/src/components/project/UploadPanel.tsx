@@ -1,3 +1,4 @@
+import { CloudUpload } from "lucide-react";
 import React from "react";
 
 export interface ProjectFile {
@@ -8,6 +9,7 @@ export interface ProjectFile {
 }
 
 interface UploadPanelProps {
+    disabled: boolean;
     title: string;
     description: string;
     type: "sop" | "literature";
@@ -21,6 +23,7 @@ interface UploadPanelProps {
 }
 
 export function UploadPanel({
+    disabled,
     title,
     description,
     type,
@@ -33,26 +36,26 @@ export function UploadPanel({
     onDeleteFile
 }: UploadPanelProps) {
     return (
-        <div className="form-section file-panel span-6">
+        <div className="upload-box">
             <h4>{title}</h4>
             <p className="muted">{description}</p>
             <div
                 className={`drop-zone ${dragOver ? "active" : ""}`}
                 onDragOver={(e) => {
                     e.preventDefault();
-                    onDragChange(type, true);
+                    onDragChange(type, !disabled);
                 }}
                 onDragLeave={() => onDragChange(type, false)}
                 onDrop={(e) => {
                     e.preventDefault();
                     onDragChange(type, false);
-                    if (e.dataTransfer.files.length > 0) {
+                    if (!disabled && e.dataTransfer.files.length > 0) {
                         onDropFiles(type, e.dataTransfer.files);
                     }
                 }}
             >
                 <input
-                    className="file-input"
+                    className="file-input" disabled={disabled} aria-label={title}
                     type="file"
                     accept=".pdf,.docx,.txt,.md"
                     multiple
@@ -64,7 +67,7 @@ export function UploadPanel({
                         e.currentTarget.value = "";
                     }}
                 />
-                <div className="drop-hint">拖拽文件到此处，或点击选择</div>
+                <div className="drop-hint"><CloudUpload size={26}/><span><b>选择文件</b> 或拖放到这里</span><small>PDF、DOCX、TXT、MD · 可多选</small></div>
                 {uploadState.active ? (
                     <div className="upload-progress">
                         <div className="upload-label">
@@ -81,9 +84,9 @@ export function UploadPanel({
                     <div key={file.id} className="file-item">
                         <div>
                             <span>{file.filename}</span>
-                            <span className="muted"> · {file.status}</span>
+                            <span className="muted"> · {file.status === "parsed" ? "已解析" : file.status === "uploaded" ? "已上传" : file.status}</span>
                         </div>
-                        <button className="text-button" onClick={() => onDeleteFile(file.id, file.filename)}>
+                        <button disabled={disabled} className="text-button" onClick={() => onDeleteFile(file.id, file.filename)}>
                             删除
                         </button>
                     </div>

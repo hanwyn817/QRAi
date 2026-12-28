@@ -1,131 +1,176 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowDown, ArrowRight, Check, Clock3, Cpu, Gauge, LockKeyhole, ShieldCheck, Users } from "lucide-react";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 
 const TIERS = [
   {
-    name: "Free",
-    price: "¥0 / 月",
-    highlight: "适合试用",
+    id: "free", name: "Free", price: "0", highlight: "适合试用",
     features: ["基础模型访问", "每月有限评估次数", "基础模板库"]
   },
   {
-    name: "Pro",
-    price: "¥199 / 月",
-    highlight: "适合小团队",
+    id: "pro", name: "Pro", price: "199", highlight: "适合小团队",
     features: ["更丰富模型访问", "更高评估配额", "模板与报告高级管理"]
   },
   {
-    name: "Max",
-    price: "¥499 / 月",
-    highlight: "适合企业",
+    id: "max", name: "Max", price: "499", highlight: "适合企业",
     features: ["全量模型访问", "更高并发与配额", "专属支持与审计"]
   }
+] as const;
+
+type Plan = typeof TIERS[number]["id"];
+type ModelTiers = Record<Plan, string[]>;
+
+const COMPARISON = [
+  { label: "模型范围", icon: Cpu, values: [
+    "基础模型",
+    <>基础模型<span className="scope-extra"> + Pro 专属</span></>,
+    <>Pro 模型<span className="scope-extra"> + Max 专属</span></>
+  ] },
+  { label: "评估配额", icon: Gauge, values: ["低", "中", "高"] },
+  { label: "团队协作", icon: Users, values: ["基础", "标准", "高级"] },
+  { label: "支持与审计", icon: ShieldCheck, values: ["无", "标准", "专属"] }
 ];
 
-export default function Pricing() {
-  const [tierModels, setTierModels] = useState<{ free: string[]; pro: string[]; max: string[] } | null>(null);
+function TierArt({ layers }: { layers: number }) {
+  return (
+    <div aria-hidden="true" className="tier-art">
+      {Array.from({ length: layers }, (_, i) => <span key={i} style={{ bottom: 15 + i * 13 }}/>)}
+    </div>
+  );
+}
+
+function ModelList() {
+  const { user, loading } = useAuth();
+  const [models, setModels] = useState<ModelTiers | null>(null);
+  const [failure, setFailure] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    api.listModelTiers().then((result) => {
-      if (result.data) {
-        setTierModels(result.data.tiers);
+    if (!user) return;
+    let active = true;
+    setFailure(false);
+    api.listModelTiers().then(({ data }) => {
+      if (!active) return;
+      if (!data?.tiers) {
+        setFailure(true);
+        return;
       }
+      const { free, pro, max } = data.tiers;
+      const freeSet = new Set(free);
+      const proSet = new Set(pro);
+      setModels({
+        free,
+        pro: pro.filter(name => !freeSet.has(name)),
+        max: max.filter(name => !proSet.has(name))
+      });
     });
-  }, []);
+    return () => { active = false; };
+  }, [user, attempt]);
 
-  const modelScopes = useMemo(() => {
-    const free = tierModels?.free ?? [];
-    const pro = tierModels?.pro ?? [];
-    const max = tierModels?.max ?? [];
-    const freeSet = new Set(free);
-    const proSet = new Set(pro);
-    const proExclusive = pro.filter((name) => !freeSet.has(name));
-    const maxExclusive = max.filter((name) => !proSet.has(name));
+  if (!loading && !user) {
+    return (
+      <div className="plan-message">
+        <LockKeyhole size={16}/>登录后可查看各等级的模型清单
+        <Link to="/login" state={{ from: "/pricing" }}>登录查看<ArrowRight size={15}/></Link>
+      </div>
+    );
+  }
+  if (failure) {
+    return <div className="plan-message" role="alert">模型清单加载失败<button onClick={() => setAttempt(n => n + 1)}>重新加载</button></div>;
+  }
+  if (!models) return <div role="status" className="plan-message">正在加载模型清单…</div>;
 
-    const formatList = (items: string[], emptyLabel: string) =>
-      items.length > 0 ? items : [emptyLabel];
-    const freeLines = ["基础模型", ...formatList(free, "暂无可用模型")];
-    const proLines = ["所有基础模型", "Pro专属模型：", ...formatList(proExclusive, "暂无专属模型")];
-    const maxLines = ["所有Pro模型", "Max专属模型：", ...formatList(maxExclusive, "暂无专属模型")];
+  return (
+    <details className="model-scope" open>
+      <summary>模型清单</summary>
+      <div>
+        {TIERS.map(({ id, name }) => (
+          <section key={id}>
+            <h3>{id === "free" ? "基础模型" : `${name} 专属模型`}</h3>
+            {models[id].length > 0 ? <ul>{models[id].map(model => <li key={model}>{model}</li>)}</ul>
+              : <span>{id === "free" ? "暂无可用模型" : "暂无专属模型"}</span>}
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
 
-    return { freeLines, proLines, maxLines };
-  }, [tierModels]);
+export default function Pricing() {
+  const { user } = useAuth();
+  const current = user ? user.plan ?? "free" : null;
+  const comparison = useRef<HTMLElement>(null);
+  const [focus, setFocus] = useState<Plan | null>(null);
+  const [mobilePlan, setMobilePlan] = useState<Plan | null>(null);
+  const visible = mobilePlan ?? current ?? "free";
+
+  const compare = (id: Plan) => {
+    setFocus(id);
+    comparison.current?.focus({ preventScroll: true });
+    comparison.current?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  };
 
   return (
     <div className="pricing-page">
-      <header className="pricing-header">
-        <div>
-          <h2>价格与权益</h2>
-          <p className="muted">选择适合你的等级，按需升级。</p>
-        </div>
+      <header className="pricing-heading">
+        <h1>价格与权益</h1>
+        <p>按团队规模和评估需求，对比各等级的模型、配额与服务。</p>
       </header>
-      <div className="pricing-grid">
-        {TIERS.map((tier) => (
-          <section key={tier.name} className="card pricing-card">
-            <div className="pricing-title">
-              <h3>{tier.name}</h3>
-              <span className="muted">{tier.highlight}</span>
-            </div>
-            <div className="pricing-price">{tier.price}</div>
-            <ul className="pricing-features">
-              {tier.features.map((feature) => (
-                <li key={feature}>{feature}</li>
-              ))}
+      <div role="group" aria-label="查看方案" className="plan-switch">
+        {TIERS.map(tier => (
+          <button key={tier.id} aria-pressed={visible === tier.id} onClick={() => { setMobilePlan(tier.id); setFocus(null); }}>
+            {tier.name}
+          </button>
+        ))}
+      </div>
+      <div className="plan-grid">
+        {TIERS.map((tier, i) => (
+          <section key={tier.id} className={`tier ${tier.id}`} data-visible={visible === tier.id}>
+            <TierArt layers={i + 1}/>
+            <h2>{tier.name}{tier.id === current && <small>当前方案</small>}</h2>
+            <p>{tier.highlight}</p>
+            <div className="tier-price"><span>¥</span>{tier.price}<small>/ 月</small></div>
+            <ul>
+              {tier.features.map(feature => <li key={feature}><Check size={16} strokeWidth={2.5}/>{feature}</li>)}
             </ul>
-            <button className="pricing-cta" disabled>
-              即将上线
+            <button aria-label={`查看 ${tier.name} 权益对比`} onClick={() => compare(tier.id)}>
+              查看权益对比<ArrowDown size={16}/>
             </button>
           </section>
         ))}
       </div>
-      <section className="card pricing-compare">
-        <div className="section-header">
-          <h3>等级对比</h3>
-        </div>
-        <div className="compare-grid">
-          <div className="compare-row header">
-            <span>权益</span>
-            <span>Free</span>
-            <span>Pro</span>
-            <span>Max</span>
-          </div>
-          <div className="compare-row">
-            <span>模型可用范围</span>
-            <span className="compare-lines">
-              {modelScopes.freeLines.map((line) => (
-                <span key={line}>{line}</span>
+      <p className="availability"><Clock3 size={15}/>方案开通功能即将上线</p>
+      <section className="benefits" ref={comparison} tabIndex={-1} aria-label="权益对比">
+        <header>
+          <h2>权益对比</h2>
+          {focus ? <button onClick={() => setFocus(null)}>取消高亮</button> : <span>点击方案名称高亮该列</span>}
+        </header>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">权益</th>
+              {TIERS.map(tier => (
+                <th scope="col" key={tier.id} className={focus === tier.id ? "chosen" : ""}>
+                  <button aria-pressed={focus === tier.id} onClick={() => { setMobilePlan(tier.id); setFocus(focus === tier.id ? null : tier.id); }}>{tier.name}</button>
+                </th>
               ))}
-            </span>
-            <span className="compare-lines">
-              {modelScopes.proLines.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </span>
-            <span className="compare-lines">
-              {modelScopes.maxLines.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </span>
-          </div>
-          <div className="compare-row">
-            <span>评估配额</span>
-            <span>低</span>
-            <span>中</span>
-            <span>高</span>
-          </div>
-          <div className="compare-row">
-            <span>团队协作</span>
-            <span>基础</span>
-            <span>标准</span>
-            <span>高级</span>
-          </div>
-          <div className="compare-row">
-            <span>支持与审计</span>
-            <span>无</span>
-            <span>标准</span>
-            <span>专属</span>
-          </div>
-        </div>
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARISON.map(({ label, icon: Icon, values }) => (
+              <tr key={label}>
+                <th scope="row"><span><Icon size={17}/>{label}</span></th>
+                {TIERS.map(({ id }, i) => <td key={id} className={focus === id ? "chosen" : ""}>{values[i]}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ModelList key={user?.id}/>
       </section>
     </div>
   );

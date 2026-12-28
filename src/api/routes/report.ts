@@ -309,6 +309,19 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
             .run();
     };
 
+    // The browser can disconnect while the project files are still being read,
+    // before the response stream has a reader to cancel.
+    const stop = async () => {
+        if (aborted) return;
+        aborted = true;
+        abortController.abort();
+        await markAborted();
+    };
+    const onDisconnect = () => { void stop().catch(console.error); };
+    const requestSignal = c.req.raw.signal;
+    requestSignal.addEventListener("abort", onDisconnect, { once: true });
+    if (requestSignal.aborted) onDisconnect();
+
     const stream = new ReadableStream({
         start(controller) {
             const encoder = new TextEncoder();
@@ -324,6 +337,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
                 }
             };
             const send = (event: string, data: Record<string, unknown>) => {
+                if (aborted || closed) return;
                 controller.enqueue(
                     encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
                 );
@@ -331,6 +345,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
 
             (async () => {
                 try {
+                    if (aborted) return;
                     await withReportSlot(abortController.signal, async () => {
                         send("start", { reportId, version: nextVersion, status: "running", quota: quotaResult.snapshot });
                         const report = await generateReportStream(
@@ -386,6 +401,10 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
 
                         const reportKey = `projects/${projectId}/reports/${reportId}.md`;
                         await putR2Text(c.env.BUCKET, reportKey, report.markdown);
+                        if (aborted) {
+                            await c.env.BUCKET.delete(reportKey);
+                            return;
+                        }
 
                         await c.env.DB.prepare(
                             "UPDATE reports SET status = ?, md_key = ?, json_key = ?, prompt_tokens = ?, completion_tokens = ?, total_tokens = ? WHERE id = ?"
@@ -408,6 +427,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
                         send("done", { reportId, version: nextVersion, status: "completed", usage: report.usage ?? null });
                     }, (info) => {
                         send("queued", {
+                            reportId, version: nextVersion,
                             position: info.position,
                             totalQueued: info.totalQueued,
                             concurrency: info.concurrency
@@ -424,15 +444,12 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
                         send("error", { message });
                     }
                 } finally {
+                    requestSignal.removeEventListener("abort", onDisconnect);
                     closeStream();
                 }
             })();
         },
-        async cancel() {
-            aborted = true;
-            abortController.abort();
-            await markAborted();
-        }
+        cancel: stop
     });
 
     const originHeader = c.req.header("Origin");
