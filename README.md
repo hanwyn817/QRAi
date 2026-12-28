@@ -81,57 +81,15 @@ npm run dev
 
 打开 `http://localhost:8787` 即可访问完整项目（如果你也开了 Vite 开发服务器，可以直接访问 `http://localhost:5173` 进行前端调试）。
 
-## 4 生产部署（Docker / VPS）
+## 4 生产部署（GitHub Actions + DPanel）
 
-### 4.1 必填环境变量（生产）
+完整配置见 [DPanel 操作指南](deploy/DPanel.md) 和 [Compose 文件](deploy/compose.yaml)。
 
-生产环境使用 OSS，请在服务器的 `.env` 中设置：
+1. 推送到 `main` 或在该分支手动运行 `Publish qrai to GHCR`。工作流构建并测试 Linux amd64 镜像，发布 `ghcr.io/hanwyn817/qrai:latest` 和对应提交标签，不连接服务器。
+2. 在 DPanel 导入 `deploy/compose.yaml`，填写站点来源和阿里云 OSS 配置。首次创建管理员时设置 `ADMIN_BOOTSTRAP_KEY`。
+3. 容器以 node 用户启动，先执行未应用的 SQLite 迁移，再监听 `0.0.0.0:8787`。数据库为 `/data/qrai.sqlite`。升级前备份原卷并确认写权限。
 
-```bash
-APP_ENV=production
-STORAGE_MODE=oss
-APP_ORIGIN=https://your-domain.com
-ADMIN_BOOTSTRAP_KEY=your-admin-bootstrap-key
-REPORT_TIMEZONE=Asia/Shanghai
-DB_PATH=/data/qrai.sqlite
-OSS_REGION=oss-cn-hangzhou
-OSS_ENDPOINT=oss-cn-hangzhou.aliyuncs.com
-OSS_BUCKET=your-oss-bucket
-OSS_ACCESS_KEY_ID=your-oss-access-key-id
-OSS_ACCESS_KEY_SECRET=your-oss-access-key-secret
-```
-
-### 4.2 构建并推送镜像（可选）
-
-本地构建并推送到 Docker Hub 方便面板拉取：
-
-```bash
-docker buildx build --platform linux/amd64 -t yourdockerhub/qrai:latest --push .
-```
-
-### 4.3 启动容器
-
-1) 在服务器项目目录下创建 `.env` 文件。
-   建议 `DB_PATH=/data/qrai.sqlite`，以便持久化数据写入 Docker 的挂载卷中。
-2) 启动（`docker-compose.yml` 默认带有构建和持久化映射）：
-
-```bash
-docker compose up -d --build
-```
-
-3) 初始化数据库（在宿主机执行即可，`qrai` 为默认的 compose 服务名）：
-
-```bash
-docker compose exec qrai npm run migrate
-```
-
-### 4.4 测试 OSS 连接与读写
-
-在已配置 `.env` 的环境中验证 OSS 功能：
-
-```bash
-npm run test:oss
-```
+根目录 `docker-compose.yml` 保留给原有的独立 Compose 用法，读取本地 `.env` 并映射主机端口。使用该文件时请确保 `DB_PATH=/data/qrai.sqlite`，本地文件模式还需设置 `LOCAL_STORAGE_PATH=/data/files`。已有实例请先核对原数据位置，避免切换到空库。
 
 ## 5 目录结构与架构边界
 
@@ -147,7 +105,7 @@ npm run test:oss
 
 ## 6 管理员账号初始化
 
-首次注册时，只要在注册界面填入与 `.env` 中配置的 `ADMIN_BOOTSTRAP_KEY` 相同的字符串，账号即可自动提升管理员权限。后续正常用户注册无需此项。
+首次注册时，只要在注册界面填入与运行环境中配置的 `ADMIN_BOOTSTRAP_KEY` 相同的字符串，账号即可自动提升管理员权限。后续正常用户注册无需此项。
 
 ## 7 模板规则
 

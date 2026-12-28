@@ -1,0 +1,38 @@
+services:
+  qrai:
+    image: "ghcr.io/hanwyn817/qrai:latest"
+    container_name: "qrai"
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      STORAGE_MODE: oss
+      DB_PATH: /data/qrai.sqlite
+      REPORT_TIMEZONE: Asia/Shanghai
+      OSS_ENDPOINT: "${OSS_ENDPOINT:-}"
+      APP_ORIGIN: "${APP_ORIGIN:?Set APP_ORIGIN in DPanel}"
+      ADMIN_BOOTSTRAP_KEY: "${ADMIN_BOOTSTRAP_KEY:-}"
+      OSS_REGION: "${OSS_REGION:?Set OSS_REGION in DPanel}"
+      OSS_BUCKET: "${OSS_BUCKET:?Set OSS_BUCKET in DPanel}"
+      OSS_ACCESS_KEY_ID: "${OSS_ACCESS_KEY_ID:?Set OSS_ACCESS_KEY_ID in DPanel}"
+      OSS_ACCESS_KEY_SECRET: "${OSS_ACCESS_KEY_SECRET:?Set OSS_ACCESS_KEY_SECRET in DPanel}"
+    volumes:
+      - qrai-data:/data
+    expose:
+      - "8787"
+    networks:
+      default: {}
+      dpanel-local:
+        aliases: [qrai.pod.dpanel.local]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  qrai-data: {}
+
+networks:
+  dpanel-local:
+    external: true

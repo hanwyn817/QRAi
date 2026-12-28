@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   qrai:
-    image: hanwyn/qrai:latest
+    image: ghcr.io/hanwyn817/qrai:latest
     ports:
       - "8787:8787"
     env_file:
