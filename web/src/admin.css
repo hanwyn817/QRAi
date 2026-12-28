@@ -160,3 +160,7 @@
   .admin-pair { grid-template-columns: minmax(0,1fr); }
   .admin-dialog .error { margin-inline: 16px; }
 }
+
+.preset-template { padding: 16px 24px; }
+.preset-template summary { cursor: pointer; font-weight: 600; }
+.preset-template pre { margin: 16px 0 0; white-space: pre-wrap; font: inherit; color: var(--ink); }

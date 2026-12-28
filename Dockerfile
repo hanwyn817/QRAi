@@ -5,6 +5,7 @@ RUN npm ci
 COPY web/tsconfig.json web/vite.config.ts web/index.html ./
 COPY web/public public
 COPY web/src src
+COPY resources/default-template.md /app/resources/default-template.md
 RUN npm run build
 
 # Keep the compiler for better-sqlite3 out of the runtime image.

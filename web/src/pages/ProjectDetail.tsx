@@ -1,3 +1,4 @@
+import defaultTemplate from "../../../resources/default-template.md?raw";
 import { ReportStatus } from "../components/ReportStatus";
 import { Button, Field, MessageBar, MessageBarBody, MessageBarActions, Select, Tab, TabList, Textarea } from "@fluentui/react-components";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -704,11 +705,13 @@ export default function ProjectDetail() {
   }, [projectId]);
 
   useEffect(() => {
-    setTemplateSource("");
-    setTemplateDraft("");
+    const storedTemplate = inputs.templateId && inputs.templateId !== "__none__";
+    const initialContent = inputs.templateId ? "" : defaultTemplate;
+    setTemplateSource(initialContent);
+    setTemplateDraft(initialContent);
     setTemplateError("");
-    setTemplatePending(Boolean(inputs.templateId));
-    if (!inputs.templateId) return;
+    setTemplatePending(Boolean(storedTemplate));
+    if (!storedTemplate) return;
     let active = true;
     api.getTemplate(inputs.templateId).then(({ data, error }) => {
       if (!active) return;
@@ -1523,12 +1526,13 @@ export default function ProjectDetail() {
             {section === "template" && <div className="template-workspace">
               <Field label="报告模板">
                 <Select value={inputs.templateId} onChange={e => handleTemplateSelect(e.target.value)}>
-                  <option value="">不使用模板</option>
+                  <option value="">默认模板（中英双语）</option>
+                  <option value="__none__">不使用模板</option>
                   {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </Select>
               </Field>
               {selectedTemplate?.description && <p>{selectedTemplate.description}</p>}
-              {!templates.length && <p>暂无可用模板，可直接填写正文或联系管理员添加。</p>}
+              {!inputs.templateId && <p>使用网站预设的中英双语章节标题，可按本次评估需要修改正文。</p>}
               {templateError && <div role="alert">{templateError} <Button onClick={() => setTemplateRetry(n => n + 1)}>重试</Button></div>}
               <Field label="模板正文">
                 <Textarea resize="vertical" value={templateDraft} disabled={templatePending || !!templateError}
@@ -1552,7 +1556,7 @@ export default function ProjectDetail() {
             <div><dt>评估工具</dt><dd>{inputs.evalTool}</dd></div>
             <div><dt>参考资料</dt><dd><Button appearance="subtle" onClick={() => selectSection("files")}>{files.length} 个文件<ChevronRightRegular fontSize={15}/></Button></dd></div>
             <div><dt>报告模板</dt><dd><Button appearance="subtle" onClick={() => selectSection("template")}>
-              {templateError ? "加载失败" : draftChanged ? "已自定义" : selectedTemplate?.name || "未选择"}<ChevronRightRegular fontSize={15}/>
+              {templateError ? "加载失败" : draftChanged ? "已自定义" : inputs.templateId === "__none__" ? "不使用模板" : selectedTemplate?.name || (inputs.templateId ? "加载中…" : "默认模板（中英双语）")}<ChevronRightRegular fontSize={15}/>
             </Button></dd></div>
           </dl>
           {!resolvedTextModelId && <p>暂无可用模型，请联系管理员配置。</p>}

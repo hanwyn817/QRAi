@@ -1,29 +1,6 @@
-export const DEFAULT_TEMPLATE = `# 风险评估报告标题
+import { readFileSync } from "node:fs";
 
-## 1. 概述 Summary
-
-## 2. 目的 Objective
-
-## 3. 范围 Scope
-
-## 4. 风险评估 Risk Assessment
-
-### 4.1 危害源识别 Hazard Identification
-
-### 4.2 评估方法 Assessment Tool
-
-### 4.3 风险分析和评价 Risk Analysis and Evaluation
-
-### 4.4 风险控制 Risk Control
-
-## 5. 控制措施行动计划 CAPA Plan
-
-## 6. 风险评估结论 Conclusion
-
-## 7. 再评估 Risk Review
-
-## 8. 参考文件 Reference
-`;
+export const DEFAULT_TEMPLATE = readFileSync(new URL("../../resources/default-template.md", import.meta.url), "utf8");
 
 export const SYSTEM_QRM = `你是药品生产领域质量风险管理（QRM）专家，熟悉 ICH Q9、GMP 与常见监管缺陷逻辑。
 你必须严格依据用户提供的评估范围、背景信息，以及（若提供）SOP/文献片段开展推理，不得编造“已提供的内部制度细节”。

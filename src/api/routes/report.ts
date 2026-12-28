@@ -1,3 +1,4 @@
+import { DEFAULT_TEMPLATE } from "../prompts";
 import { Hono } from "hono";
 import { requireAuth } from "../auth";
 import { nowIso, putR2Json, putR2Text, readR2Text, safeJsonParse } from "../utils";
@@ -16,6 +17,18 @@ import type { Env, User } from "../types";
 
 const app = new Hono<{ Bindings: Env; Variables: { user: User | null } }>();
 
+// Resolve once so the saved snapshot and the generation request always match.
+async function resolveTemplate(env: Env, templateId: unknown, draft: unknown): Promise<string> {
+    if (typeof draft === "string" && draft.trim()) return draft;
+    if (!templateId) return DEFAULT_TEMPLATE;
+    if (templateId === "__none__") return "";
+
+    const template = await env.DB.prepare(
+        "SELECT file_key FROM templates WHERE id = ? AND is_active = 1"
+    ).bind(templateId).first();
+    return template?.file_key ? (await readR2Text(env.BUCKET, template.file_key as string)) ?? "" : "";
+}
+
 app.post("/projects/:id/reports", requireAuth, async (c) => {
     const projectId = c.req.param("id");
     const project = await c.env.DB.prepare("SELECT id, title FROM projects WHERE id = ? AND owner_id = ?")
@@ -26,7 +39,6 @@ app.post("/projects/:id/reports", requireAuth, async (c) => {
     }
 
     const body = await c.req.json().catch(() => null);
-    let templateContent = typeof body?.templateContent === "string" ? body.templateContent : null;
     const requestedTextModelId = typeof body?.textModelId === "string" ? body.textModelId.trim() : null;
     const user = c.get("user");
     const plan = resolveUserPlan(user);
@@ -70,16 +82,7 @@ app.post("/projects/:id/reports", requireAuth, async (c) => {
         }
     }
 
-    if (!templateContent && inputs?.template_id) {
-        const templateRow = await c.env.DB.prepare(
-            "SELECT file_key FROM templates WHERE id = ? AND is_active = 1"
-        )
-            .bind(inputs.template_id)
-            .first();
-        if (templateRow?.file_key) {
-            templateContent = await readR2Text(c.env.BUCKET, templateRow.file_key as string);
-        }
-    }
+    const templateContent = await resolveTemplate(c.env, inputs?.template_id, body?.templateContent);
 
     const storedTextModelId = typeof inputs?.text_model_id === "string" ? inputs.text_model_id.trim() : null;
     const { model: textModel, error: modelError } = await resolveTextModel(
@@ -112,7 +115,7 @@ app.post("/projects/:id/reports", requireAuth, async (c) => {
 
     const reportId = crypto.randomUUID();
     const templateSnapshotKey = `projects/${projectId}/templates/${reportId}.md`;
-    await putR2Text(c.env.BUCKET, templateSnapshotKey, templateContent || "");
+    await putR2Text(c.env.BUCKET, templateSnapshotKey, templateContent);
 
     await c.env.DB.prepare(
         "INSERT INTO reports (id, project_id, version, status, template_snapshot_key, created_by, created_at, model_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -139,7 +142,7 @@ app.post("/projects/:id/reports", requireAuth, async (c) => {
                 riskMethod: (inputs?.risk_method as string) ?? null,
                 evalTool: normalizeEvalTool((inputs?.eval_tool as string) ?? null),
                 processSteps: parseProcessStepsFromDb((inputs as any)?.process_steps),
-                templateContent: templateContent ?? null,
+                templateContent,
                 sopTexts,
                 literatureTexts,
                 sopSources,
@@ -195,7 +198,6 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
     }
 
     const body = await c.req.json().catch(() => null);
-    let templateContent = typeof body?.templateContent === "string" ? body.templateContent : null;
     const requestedTextModelId = typeof body?.textModelId === "string" ? body.textModelId.trim() : null;
     const user = c.get("user");
     const plan = resolveUserPlan(user);
@@ -206,16 +208,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
         .bind(projectId)
         .first();
 
-    if (!templateContent && inputs?.template_id) {
-        const templateRow = await c.env.DB.prepare(
-            "SELECT file_key FROM templates WHERE id = ? AND is_active = 1"
-        )
-            .bind(inputs.template_id)
-            .first();
-        if (templateRow?.file_key) {
-            templateContent = await readR2Text(c.env.BUCKET, templateRow.file_key as string);
-        }
-    }
+    const templateContent = await resolveTemplate(c.env, inputs?.template_id, body?.templateContent);
 
     const storedTextModelId = typeof inputs?.text_model_id === "string" ? inputs.text_model_id.trim() : null;
     const { model: textModel, error: modelError } = await resolveTextModel(
@@ -281,7 +274,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
 
     const reportId = crypto.randomUUID();
     const templateSnapshotKey = `projects/${projectId}/templates/${reportId}.md`;
-    await putR2Text(c.env.BUCKET, templateSnapshotKey, templateContent || "");
+    await putR2Text(c.env.BUCKET, templateSnapshotKey, templateContent);
 
     await c.env.DB.prepare(
         "INSERT INTO reports (id, project_id, version, status, template_snapshot_key, created_by, created_at, model_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
@@ -358,7 +351,7 @@ app.post("/projects/:id/reports/stream", requireAuth, async (c) => {
                                 riskMethod: (inputs?.risk_method as string) ?? null,
                                 evalTool: normalizeEvalTool((inputs?.eval_tool as string) ?? null),
                                 processSteps: parseProcessStepsFromDb((inputs as any)?.process_steps),
-                                templateContent: templateContent ?? null,
+                                templateContent,
                                 sopTexts,
                                 literatureTexts,
                                 sopSources,

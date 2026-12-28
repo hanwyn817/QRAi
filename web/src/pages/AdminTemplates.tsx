@@ -1,3 +1,4 @@
+import defaultTemplate from "../../../resources/default-template.md?raw";
 import { Button, Field, Input, Tab, TabList, Table, TableBody, TableHeader, TableRow, TableCell, TableHeaderCell, Textarea } from "@fluentui/react-components";
 import { CloudArrowUpRegular, CopyRegular, DocumentTextRegular, EditRegular, DeleteRegular } from "@fluentui/react-icons";
 import { renderMarkdown } from "../lib/markdown";
@@ -198,7 +199,12 @@ export default function AdminTemplates() {
         disabled={busy} onCreate={() => { dismiss(); setCreating(true); }}
         transfer={{ onImport: handleImportFile, onExport: handleExport }}/>
       {!creating && !editingId && <Feedback notice={notice} error={error} dismiss={dismiss}/>}
-      <AdminList label="模板列表" list={list} total={templates.length} count={items.length} placeholder="搜索名称、描述或 ID">
+      <details className="admin-sheet preset-template">
+        <summary>默认模板（中英双语） · 网站预设</summary>
+        <p>未另选模板的项目会自动使用以下正文。预设模板只读，不参与导入和导出。</p>
+        <pre>{defaultTemplate}</pre>
+      </details>
+      <AdminList label="自定义模板" list={list} total={templates.length} count={items.length} placeholder="搜索名称、描述或 ID">
         <Table className="admin-table templates">
           <TableHeader><TableRow><TableHeaderCell>模板名称</TableHeaderCell><TableHeaderCell>描述</TableHeaderCell><TableHeaderCell>更新时间</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHeader>
           <TableBody>{items.map(item => (
