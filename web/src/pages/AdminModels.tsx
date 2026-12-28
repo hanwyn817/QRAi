@@ -1,4 +1,5 @@
-import { Cpu, Pencil, Star, Trash2 } from "lucide-react";
+import { Button, Checkbox, Field, Input, Select } from "@fluentui/react-components";
+import { BrainCircuitRegular, EditRegular, StarRegular, DeleteRegular } from "@fluentui/react-icons";
 import React, { useState } from "react";
 import { AdminDialog, AdminHeader, AdminList, Feedback, formatMinute, useAdminList, plans } from "../components/admin/AdminUI";
 import { api } from "../lib/api";
@@ -206,9 +207,9 @@ export default function AdminModels() {
       {!creating && !editingId && <Feedback error={error} notice={notice} dismiss={dismiss}/>}
       <AdminList list={list} label="模型列表" total={activeModels.length} count={visible.length}
         placeholder="搜索名称、标识或地址" reset={() => setCategory("")}
-        filters={<select aria-label="筛选类别" value={category} onChange={e => setCategory(e.target.value)}>
+        filters={<Select aria-label="筛选类别" value={category} onChange={e => setCategory(e.target.value)}>
           <option value="">全部类别</option>{options}
-        </select>}>
+        </Select>}>
         {CATEGORY_OPTIONS.map(group => {
           const items = visible.filter(item => item.category === group.value);
           const defaultModel = activeModels.find(item => item.category === group.value && item.is_default);
@@ -222,7 +223,7 @@ export default function AdminModels() {
               <ul>{items.map(item => (
                 <li key={item.id}>
                   <div className="identity">
-                    <span className={`symbol ${item.category}`}><Cpu/></span>
+                    <span className={`symbol ${item.category}`}><BrainCircuitRegular/></span>
                     <div><strong>{item.name}</strong><small>{item.model_name}</small></div>
                   </div>
                   <div className="endpoint">{item.base_url}<small>API Key　{item.api_key_masked || "已保存"}</small></div>
@@ -232,10 +233,10 @@ export default function AdminModels() {
                     <small>更新于 {formatMinute(item.updated_at)}</small>
                   </div>
                   <div className="row-actions">
-                    <button className={item.is_default ? "default-model" : ""} disabled={busy || item.is_default}
-                      onClick={() => handleSetDefault(item.id)}><Star/>{item.is_default ? "默认" : "设为默认"}</button>
-                    <button disabled={busy} onClick={() => handleEditStart(item)}><Pencil/>编辑</button>
-                    <button className="remove" disabled={busy} onClick={() => handleDelete(item.id, item.name)}><Trash2/>删除</button>
+                    <Button appearance="subtle" className={item.is_default ? "default-model" : ""} disabled={busy || item.is_default}
+                      onClick={() => handleSetDefault(item.id)}><StarRegular/>{item.is_default ? "默认" : "设为默认"}</Button>
+                    <Button appearance="subtle" disabled={busy} onClick={() => handleEditStart(item)}><EditRegular/>编辑</Button>
+                    <Button appearance="subtle" className="remove" disabled={busy} onClick={() => handleDelete(item.id, item.name)}><DeleteRegular/>删除</Button>
                   </div>
                 </li>
               ))}</ul>
@@ -246,22 +247,22 @@ export default function AdminModels() {
       {(creating || editingId) && <AdminDialog title={editingId ? "编辑模型" : "新增模型"} busy={loading}
         submit={editingId ? "保存修改" : "保存模型"} onSave={handleSave} onCancel={closeForm} error={error}>
         <div className="admin-pair">
-          <label>模型名称<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}/></label>
-          <label>模型类别<select value={form.category} onChange={e => setForm({ ...form, category: e.target.value as AdminModel["category"] })}>{options}</select></label>
+          <Field label="模型名称"><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}/></Field>
+          <Field label="模型类别"><Select value={form.category} onChange={e => setForm({ ...form, category: e.target.value as AdminModel["category"] })}>{options}</Select></Field>
         </div>
-        <label>模型标识<input value={form.modelName} placeholder="例如 gpt-4o-mini" onChange={e => setForm({ ...form, modelName: e.target.value })}/></label>
-        <label>Base URL<input value={form.baseUrl} placeholder="https://api.openai.com/v1" onChange={e => setForm({ ...form, baseUrl: e.target.value })}/></label>
-        <label>API Key{editingId && "（留空保持不变）"}<input type="password" autoComplete="new-password" value={form.apiKey}
-          onChange={e => setForm({ ...form, apiKey: e.target.value })}/></label>
+        <Field label="模型标识"><Input value={form.modelName} placeholder="例如 gpt-4o-mini" onChange={e => setForm({ ...form, modelName: e.target.value })}/></Field>
+        <Field label="Base URL"><Input value={form.baseUrl} placeholder="https://api.openai.com/v1" onChange={e => setForm({ ...form, baseUrl: e.target.value })}/></Field>
+        <Field label={<>API Key{editingId && "（留空保持不变）"}</>}><Input type="password" autoComplete="new-password" value={form.apiKey}
+          onChange={e => setForm({ ...form, apiKey: e.target.value })}/></Field>
         <div className="plan-checks" role="group" aria-label="可用等级">
           可用等级
           {plans.map(plan => (
-            <label key={plan.value}><input type="checkbox" checked={form.allowedPlans.includes(plan.value)}
+            <Checkbox key={plan.value} label={plan.label} checked={form.allowedPlans.includes(plan.value)}
               disabled={form.allowedPlans.length === 1 && form.allowedPlans.includes(plan.value)}
-              onChange={() => setForm({ ...form, allowedPlans: togglePlan(form.allowedPlans, plan.value) })}/>{plan.label}</label>
+              onChange={() => setForm({ ...form, allowedPlans: togglePlan(form.allowedPlans, plan.value) })}/>
           ))}
         </div>
-        <label className="default-check"><input type="checkbox" checked={form.isDefault} onChange={e => setForm({ ...form, isDefault: e.target.checked })}/>设为该类别的默认模型</label>
+        <Checkbox label="设为该类别的默认模型" checked={form.isDefault} onChange={e => setForm({ ...form, isDefault: e.target.checked })}/>
         <small>使用 /chat/completions 与 /embeddings 接口。</small>
       </AdminDialog>}
     </div>

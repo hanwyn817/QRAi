@@ -1,3 +1,5 @@
+import { FluentProvider } from "@fluentui/react-components";
+import { theme } from "./theme";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
@@ -11,8 +13,10 @@ import "./pricing.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <FluentProvider theme={theme}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </FluentProvider>
   </React.StrictMode>
 );

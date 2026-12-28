@@ -1,4 +1,5 @@
-import { CloudUpload } from "lucide-react";
+import { Button, ProgressBar } from "@fluentui/react-components";
+import { CloudArrowUpRegular } from "@fluentui/react-icons";
 import React from "react";
 
 export interface ProjectFile {
@@ -67,15 +68,13 @@ export function UploadPanel({
                         e.currentTarget.value = "";
                     }}
                 />
-                <div className="drop-hint"><CloudUpload size={26}/><span><b>选择文件</b> 或拖放到这里</span><small>PDF、DOCX、TXT、MD · 可多选</small></div>
+                <div className="drop-hint"><CloudArrowUpRegular fontSize={26}/><span><b>选择文件</b> 或拖放到这里</span><small>PDF、DOCX、TXT、MD · 可多选</small></div>
                 {uploadState.active ? (
                     <div className="upload-progress">
                         <div className="upload-label">
                             正在上传 {uploadState.done}/{uploadState.total}
                         </div>
-                        <div className="upload-track">
-                            <div className="upload-bar" style={{ width: `${progress}%` }} />
-                        </div>
+                        <ProgressBar aria-label={title} value={progress} max={100}/>
                     </div>
                 ) : null}
             </div>
@@ -86,9 +85,9 @@ export function UploadPanel({
                             <span>{file.filename}</span>
                             <span className="muted"> · {file.status === "parsed" ? "已解析" : file.status === "uploaded" ? "已上传" : file.status}</span>
                         </div>
-                        <button disabled={disabled} className="text-button" onClick={() => onDeleteFile(file.id, file.filename)}>
+                        <Button appearance="subtle" disabled={disabled} className="text-button" onClick={() => onDeleteFile(file.id, file.filename)}>
                             删除
-                        </button>
+                        </Button>
                     </div>
                 ))}
             </div>

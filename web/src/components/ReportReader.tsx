@@ -1,5 +1,7 @@
+import { Button, ProgressBar } from "@fluentui/react-components";
+import { Modal } from "./Modal";
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, BookOpen, ListTree, Minus, PanelLeftClose, PanelLeftOpen, Plus, X } from "lucide-react";
+import { ArrowUpRegular, BookOpenRegular, TextBulletListTreeRegular, SubtractRegular, PanelLeftContractRegular, PanelLeftExpandRegular, AddRegular } from "@fluentui/react-icons";
 
 type Chapter = { node: HTMLElement; label: string; level: number };
 
@@ -12,7 +14,7 @@ export function ReportReader({ html }: { html: string }) {
   const sidebar = useRef<HTMLElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const lastJump = useRef<{ index: number; y: number } | null>(null);
   const [active, setActive] = useState(0);
@@ -84,7 +86,7 @@ export function ReportReader({ html }: { html: string }) {
   }, [active, wide]);
 
   const jump = (chapter: Chapter) => {
-    dialog.current?.close();
+    setDialogOpen(false);
     const bar = toolbar.current!;
     const offset = parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 20;
     window.scrollBy({ top: chapter.node.getBoundingClientRect().top - offset });
@@ -97,9 +99,9 @@ export function ReportReader({ html }: { html: string }) {
   const outline = (
     <nav className="chapter-list" aria-label="报告目录">
       {chapters.map((chapter, index) => (
-        <button key={index} aria-current={index === active ? "location" : undefined}
+        <Button appearance="subtle" key={index} aria-current={index === active ? "location" : undefined}
           style={{ paddingLeft: 14 + Math.min(3, chapter.level - base) * 16 }}
-          onClick={() => jump(chapter)}>{chapter.label}</button>
+          onClick={() => jump(chapter)}>{chapter.label}</Button>
       ))}
     </nav>
   );
@@ -108,44 +110,41 @@ export function ReportReader({ html }: { html: string }) {
     <div className={`reader ${wide || !chapters.length ? "expanded" : ""}`}>
       {!!chapters.length && !wide && (
         <aside className="reader-side" ref={sidebar}>
-          <h2><ListTree size={18}/>报告目录</h2>
+          <h2><TextBulletListTreeRegular fontSize={18}/>报告目录</h2>
           {outline}
           <div className="reading-progress">
             <span>阅读进度</span><strong>{progress}%</strong>
-            <progress aria-label="阅读进度" max="100" value={progress}/>
+            <ProgressBar aria-label="阅读进度" max={100} value={progress}/>
           </div>
         </aside>
       )}
       <div className="reader-paper">
         <div className="reader-toolbar" ref={toolbar}>
-          <h2><BookOpen size={18}/>报告正文</h2>
+          <h2><BookOpenRegular fontSize={18}/>报告正文</h2>
           {!!chapters.length && <>
-            <button className="desktop-outline" onClick={() => setWide(!wide)}>
-              {wide ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
+            <Button appearance="subtle" className="desktop-outline" onClick={() => setWide(!wide)}>
+              {wide ? <PanelLeftExpandRegular fontSize={17}/> : <PanelLeftContractRegular fontSize={17}/>}
               {wide ? "显示目录" : "收起目录"}
-            </button>
-            <button className="mobile-outline" onClick={() => dialog.current?.showModal()}>
-              <ListTree size={18}/>目录
-            </button>
+            </Button>
+            <Button appearance="subtle" className="mobile-outline" onClick={() => setDialogOpen(true)}>
+              <TextBulletListTreeRegular fontSize={18}/>目录
+            </Button>
           </>}
           <div className="font-controls" role="group" aria-label="正文字号">
-            <button aria-label="缩小字号" title="缩小字号" disabled={size <= 14} onClick={() => setSize(size - 1)}><Minus size={16}/></button>
-            <button aria-label="重置字号" title="重置字号" onClick={() => setSize(16)}>{size}px</button>
-            <button aria-label="放大字号" title="放大字号" disabled={size >= 22} onClick={() => setSize(size + 1)}><Plus size={16}/></button>
+            <Button appearance="subtle" aria-label="缩小字号" title="缩小字号" disabled={size <= 14} onClick={() => setSize(size - 1)}><SubtractRegular fontSize={16}/></Button>
+            <Button appearance="subtle" aria-label="重置字号" title="重置字号" onClick={() => setSize(16)}>{size}px</Button>
+            <Button appearance="subtle" aria-label="放大字号" title="放大字号" disabled={size >= 22} onClick={() => setSize(size + 1)}><AddRegular fontSize={16}/></Button>
           </div>
-          <button title="返回顶部" aria-label="返回顶部" onClick={() => { lastJump.current = null; setActive(0); window.scrollTo({ top: 0 }); }}><ArrowUp size={18}/></button>
+          <Button appearance="subtle" title="返回顶部" aria-label="返回顶部" onClick={() => { lastJump.current = null; setActive(0); window.scrollTo({ top: 0 }); }}><ArrowUpRegular fontSize={18}/></Button>
         </div>
         {overflow && <div className="table-tip">宽表格可左右滚动查看完整内容</div>}
         <div className="reader-content" ref={paper} style={{ fontSize: size }}>
           <ReportBody html={html}/>
         </div>
       </div>
-      <dialog ref={dialog} aria-label="报告目录" className="chapter-dialog">
-        <header><h2><ListTree size={18}/>报告目录</h2>
-          <button aria-label="关闭目录" onClick={() => dialog.current?.close()}><X size={20}/></button>
-        </header>
+      <Modal open={dialogOpen} onClose={() => setDialogOpen(false)} title="报告目录" closeLabel="关闭目录" className="chapter-dialog">
         {outline}
-      </dialog>
+      </Modal>
     </div>
   );
 }

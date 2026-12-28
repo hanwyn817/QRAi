@@ -1,5 +1,6 @@
+import { Badge, Button } from "@fluentui/react-components";
 import React from "react";
-import { ChevronRight, History, Save } from "lucide-react";
+import { ChevronRightRegular, HistoryRegular, SaveRegular } from "@fluentui/react-icons";
 import { Link } from "react-router-dom";
 
 interface ReportHeaderProps {
@@ -16,19 +17,19 @@ export function ReportHeader({ title, status, loading, dirty, isStreaming, repor
   return (
     <header>
       <nav className="crumbs" aria-label="所在位置">
-        <Link to="/">工作台</Link><ChevronRight size={15}/>项目详情
+        <Link to="/">工作台</Link><ChevronRightRegular fontSize={15}/>项目详情
       </nav>
       <div className="project-header">
         <div className="project-title">
           <h1>{title}</h1>
-          <span className={isStreaming ? "live" : status}>
+          <Badge appearance="tint" color={isStreaming ? "brand" : status === "completed" ? "success" : "informative"}>
             {isStreaming ? "评估中" : status === "completed" ? "已完成" : status === "draft" ? "草稿" : status}
-          </span>
+          </Badge>
         </div>
         <div className="header-actions">
           {dirty && <small>有未保存的更改</small>}
-          <a href="#versions"><History size={16}/>报告版本 ({reportCount})</a>
-          {!isStreaming && <button className="subtle" disabled={loading} onClick={onSaveAll}><Save size={16}/>保存设置</button>}
+          <a href="#versions"><HistoryRegular fontSize={16}/>报告版本 ({reportCount})</a>
+          {!isStreaming && <Button disabled={loading} onClick={onSaveAll}><SaveRegular fontSize={16}/>保存设置</Button>}
         </div>
       </div>
     </header>

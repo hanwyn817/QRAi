@@ -1,5 +1,7 @@
+import { Button, MessageBar, MessageBarBody, MessageBarActions, SearchBox } from "@fluentui/react-components";
+import { Modal } from "../Modal";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronRight, Download, Inbox, Plus, Search, Upload, X } from "lucide-react";
+import { ChevronRightRegular, ArrowDownloadRegular, MailInboxRegular, AddRegular, ArrowUploadRegular, DismissRegular } from "@fluentui/react-icons";
 import { Link } from "react-router-dom";
 import type { ApiResponse } from "../../lib/api";
 
@@ -58,17 +60,17 @@ export function AdminHeader({ title, description, create, onCreate, disabled, tr
   const file = useRef<HTMLInputElement>(null);
   return (
     <header>
-      <nav aria-label="所在位置" className="crumbs"><Link to="/">工作台</Link><ChevronRight size={15}/>{title}</nav>
+      <nav aria-label="所在位置" className="crumbs"><Link to="/">工作台</Link><ChevronRightRegular fontSize={15}/>{title}</nav>
       <div className="admin-heading">
         <div><h1>{title}</h1><p>{description}</p></div>
         <div>
           <div className="admin-tools">
             {transfer && <>
               <input hidden ref={file} type="file" accept="application/json" onChange={transfer.onImport}/>
-              <button className="secondary" disabled={disabled} onClick={() => file.current?.click()} title="导入 JSON"><Upload/>导入</button>
-              <button className="secondary" disabled={disabled} onClick={transfer.onExport} title="导出全部 JSON"><Download/>导出</button>
+              <Button className="secondary" disabled={disabled} onClick={() => file.current?.click()} title="导入 JSON"><ArrowUploadRegular/>导入</Button>
+              <Button className="secondary" disabled={disabled} onClick={transfer.onExport} title="导出全部 JSON"><ArrowDownloadRegular/>导出</Button>
             </>}
-            <button onClick={onCreate} disabled={disabled}><Plus/>{create}</button>
+            <Button appearance="primary" onClick={onCreate} disabled={disabled}><AddRegular/>{create}</Button>
           </div>
           {warning && <small className="export-warning">{warning}</small>}
         </div>
@@ -91,16 +93,14 @@ export function AdminList({ list, label, placeholder, total, count, reset, filte
         <h2>{label}<span>{count === total ? total : `${count} / ${total}`}</span></h2>
         <div className="list-filters">
           {filters}
-          <label className="admin-search"><Search/>
-            <input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={e => setQuery(e.target.value)}/>
-          </label>
+          <SearchBox className="admin-search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(_, data) => setQuery(data.value)}/>
         </div>
       </div>
-      {failure && <div className="list-state" role="alert">{failure}<button onClick={reload}>重新加载</button></div>}
+      {failure && <div className="list-state" role="alert">{failure}<Button onClick={reload}>重新加载</Button></div>}
       {count ? children : !failure && <div className="list-state" role="status">
-        <Inbox size={34}/>
+        <MailInboxRegular fontSize={34}/>
         {pending ? "正在加载…" : !total ? "暂无记录" : <>没有匹配的记录
-          <button className="secondary" onClick={() => { setQuery(""); reset?.(); }}>清空筛选</button>
+          <Button className="secondary" onClick={() => { setQuery(""); reset?.(); }}>清空筛选</Button>
         </>}
       </div>}
     </section>
@@ -110,10 +110,10 @@ export function AdminList({ list, label, placeholder, total, count, reset, filte
 export function Feedback({ error, notice, dismiss }: { error: string | null; notice: string | null; dismiss: () => void }) {
   if (!error && !notice) return null;
   return (
-    <div className={error ? "admin-message problem" : "admin-message"} role={error ? "alert" : "status"}>
-      {!error && <CheckCircle2/>}{error || notice}
-      <button className="plain" onClick={dismiss} aria-label="关闭提示"><X/></button>
-    </div>
+    <MessageBar className="admin-message" intent={error ? "error" : "success"} role={error ? "alert" : "status"}>
+      <MessageBarBody>{error || notice}</MessageBarBody>
+      <MessageBarActions containerAction={<Button appearance="subtle" onClick={dismiss} aria-label="关闭提示" icon={<DismissRegular/>}/>}/>
+    </MessageBar>
   );
 }
 
@@ -121,25 +121,16 @@ export function AdminDialog({ title, submit, onSave, onCancel, busy, error, chil
   title: string; submit: string; onSave: () => void; onCancel: () => void;
   busy: boolean; error: string | null; children: React.ReactNode; wide?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    dialog.querySelector<HTMLInputElement>("input:not([type=file])")?.focus();
-    return () => dialog.close();
-  }, []);
   return (
-    <dialog className={wide ? "admin-dialog large" : "admin-dialog"} ref={ref} aria-label={title}
-      onCancel={e => { e.preventDefault(); if (!busy) onCancel(); }}>
+    <Modal open className={wide ? "admin-dialog large" : "admin-dialog"} title={title} busy={busy} onClose={onCancel}>
       <form onSubmit={e => { e.preventDefault(); if (!busy) onSave(); }}>
-        <header><h2>{title}</h2><button type="button" className="plain" aria-label="关闭" disabled={busy} onClick={onCancel}><X/></button></header>
         <fieldset disabled={busy}>{children}</fieldset>
         {error && <div role="alert" className="error">{error}</div>}
         <footer>
-          <button type="button" className="secondary" disabled={busy} onClick={onCancel}>取消</button>
-          <button disabled={busy}>{busy ? "处理中…" : submit}</button>
+          <Button type="button" className="secondary" disabled={busy} onClick={onCancel}>取消</Button>
+          <Button type="submit" appearance="primary" disabled={busy}>{busy ? "处理中…" : submit}</Button>
         </footer>
       </form>
-    </dialog>
+    </Modal>
   );
 }

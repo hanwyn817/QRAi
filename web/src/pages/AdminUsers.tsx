@@ -1,4 +1,5 @@
-import { Trash2 } from "lucide-react";
+import { Button, Field, Input, Select, Table, TableBody, TableHeader, TableRow, TableCell, TableHeaderCell } from "@fluentui/react-components";
+import { DeleteRegular } from "@fluentui/react-icons";
 import React, { useState } from "react";
 import { AdminDialog, AdminHeader, AdminList, Feedback, formatMinute, useAdminList, plans } from "../components/admin/AdminUI";
 import { api } from "../lib/api";
@@ -140,47 +141,47 @@ export default function AdminUsers() {
       {!creating && <Feedback error={error} notice={notice} dismiss={dismiss}/>}
       <AdminList label="用户列表" list={list} total={users.length} count={items.length} placeholder="搜索邮箱"
         reset={() => setFilter("")} filters={
-          <select aria-label="筛选等级" value={filter} onChange={e => setFilter(e.target.value)}>
+          <Select aria-label="筛选等级" value={filter} onChange={e => setFilter(e.target.value)}>
             <option value="">全部等级</option>{options}
-          </select>
+          </Select>
         }>
-        <table className="admin-table users">
-          <thead><tr><th>用户 / 创建时间</th><th>等级</th><th>项目数</th><th>剩余次数</th><th>截止日期</th><th>操作</th></tr></thead>
-          <tbody>{items.map(user => (
-            <tr key={user.id}>
-              <td><div className="identity">
+        <Table className="admin-table users">
+          <TableHeader><TableRow><TableHeaderCell>用户 / 创建时间</TableHeaderCell><TableHeaderCell>等级</TableHeaderCell><TableHeaderCell>项目数</TableHeaderCell><TableHeaderCell>剩余次数</TableHeaderCell><TableHeaderCell>截止日期</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHeader>
+          <TableBody>{items.map(user => (
+            <TableRow key={user.id}>
+              <TableCell><div className="identity">
                 <span className="symbol avatar">{user.email.slice(0,1).toUpperCase()}</span>
                 <div><strong>{user.email}</strong><small>{user.role === "admin" && <b>管理员</b>}{formatMinute(user.created_at)}</small></div>
-              </div></td>
-              <td data-title="等级"><select aria-label={`${user.email} 的等级`} value={user.plan} disabled={busy}
-                onChange={e => handlePlanChange(user, e.target.value as AdminUser["plan"])}>{options}</select></td>
-              <td data-title="项目数">{user.project_count ?? 0}</td>
-              <td data-title="剩余次数">
+              </div></TableCell>
+              <TableCell data-title="等级"><Select aria-label={`${user.email} 的等级`} value={user.plan} disabled={busy}
+                onChange={e => handlePlanChange(user, e.target.value as AdminUser["plan"])}>{options}</Select></TableCell>
+              <TableCell data-title="项目数">{user.project_count ?? 0}</TableCell>
+              <TableCell data-title="剩余次数">
                 {user.plan === "max" || user.quota_is_unlimited ? "不限" :
                   <form className="quota" onSubmit={e => { e.preventDefault(); handleQuotaUpdate(user.id); }}>
-                    <input type="number" min="0" step="1" aria-label={`${user.email} 的剩余次数`} disabled={busy}
+                    <Input type="number" min="0" step="1" aria-label={`${user.email} 的剩余次数`} disabled={busy}
                       value={quotaEdits[user.id] ?? user.quota_remaining ?? 0}
                       onChange={e => setQuotaEdits(prev => ({ ...prev, [user.id]: e.target.value }))}/>
-                    <button disabled={busy}>更新次数</button>
+                    <Button type="submit" appearance="subtle" disabled={busy}>更新次数</Button>
                     {quotaEdits[user.id] !== undefined && <small>当前 {formatQuotaRemaining(user)}</small>}
                   </form>}
-              </td>
-              <td data-title="截止日期">{formatDate(user.quota_cycle_end)}</td>
-              <td><div className="row-actions">
-                <button className="remove" disabled={busy || user.role === "admin"}
+              </TableCell>
+              <TableCell data-title="截止日期">{formatDate(user.quota_cycle_end)}</TableCell>
+              <TableCell><div className="row-actions">
+                <Button appearance="subtle" className="remove" disabled={busy || user.role === "admin"}
                   title={user.role === "admin" ? "管理员账号不可删除" : undefined}
-                  onClick={() => handleDelete(user.id, user.email)}><Trash2/>删除</button>
-              </div></td>
-            </tr>
-          ))}</tbody>
-        </table>
+                  onClick={() => handleDelete(user.id, user.email)}><DeleteRegular/>删除</Button>
+              </div></TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
       </AdminList>
       {creating && <AdminDialog title="新增用户" submit="创建用户" busy={loading} onSave={handleCreate} error={error}
         onCancel={() => { dismiss(); setCreating(false); setForm({ email: "", password: "", plan: "free" }); }}>
-        <label>邮箱<input autoComplete="off" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}/></label>
-        <label>初始密码<input type="password" autoComplete="new-password" value={form.password}
-          onChange={e => setForm({ ...form, password: e.target.value })}/></label>
-        <label>等级<select value={form.plan} onChange={e => setForm({ ...form, plan: e.target.value as AdminUser["plan"] })}>{options}</select></label>
+        <Field label="邮箱"><Input autoComplete="off" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}/></Field>
+        <Field label="初始密码"><Input type="password" autoComplete="new-password" value={form.password}
+          onChange={e => setForm({ ...form, password: e.target.value })}/></Field>
+        <Field label="等级"><Select value={form.plan} onChange={e => setForm({ ...form, plan: e.target.value as AdminUser["plan"] })}>{options}</Select></Field>
       </AdminDialog>}
     </div>
   );

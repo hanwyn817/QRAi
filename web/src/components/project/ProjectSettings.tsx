@@ -1,5 +1,6 @@
+import { Field, Select, Textarea } from "@fluentui/react-components";
 import React from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { OptionsRegular } from "@fluentui/react-icons";
 
 export interface ProjectInputs {
   scope: string;
@@ -29,30 +30,26 @@ export function ProjectSettings({ inputs, onInputChange, riskMethods, evalTools 
   return (
     <div className="assessment-fields">
       {fields.map(([key, title, placeholder]) => (
-        <label key={key} className={key === "background" ? "wide" : ""}>
-          {title}
-          <textarea value={inputs[key]} placeholder={placeholder} onChange={e => onInputChange(key, e.target.value)}/>
-        </label>
+        <Field label={title} key={key} className={key === "background" ? "wide" : ""}>
+          <Textarea resize="vertical" value={inputs[key]} placeholder={placeholder} onChange={e => onInputChange(key, e.target.value)}/>
+        </Field>
       ))}
-      <h3 className="wide"><SlidersHorizontal size={18}/>评估方法</h3>
-      <label>
-        危害源识别方法
-        <select value={inputs.riskMethod} onChange={e => onInputChange("riskMethod", e.target.value)}>
+      <h3 className="wide"><OptionsRegular fontSize={18}/>评估方法</h3>
+      <Field label="危害源识别方法">
+        <Select value={inputs.riskMethod} onChange={e => onInputChange("riskMethod", e.target.value)}>
           {riskMethods.map(method => <option key={method}>{method}</option>)}
-        </select>
-      </label>
-      <label>
-        风险评估工具
-        <select value={inputs.evalTool} onChange={e => onInputChange("evalTool", e.target.value)}>
+        </Select>
+      </Field>
+      <Field label="风险评估工具">
+        <Select value={inputs.evalTool} onChange={e => onInputChange("evalTool", e.target.value)}>
           {evalTools.map(tool => <option key={tool.value} value={tool.value} disabled={tool.disabled}>{tool.label}</option>)}
-        </select>
-      </label>
+        </Select>
+      </Field>
       {inputs.riskMethod.includes("流程") && (
-        <label className="wide">
-          流程步骤（每行一个）
-          <textarea value={inputs.processStepsText} onChange={e => onInputChange("processStepsText", e.target.value)}
+        <Field className="wide" label="流程步骤（每行一个）">
+          <Textarea resize="vertical" value={inputs.processStepsText} onChange={e => onInputChange("processStepsText", e.target.value)}
             placeholder={"原料接收\n生产准备\n生产操作\n成品放行"}/>
-        </label>
+        </Field>
       )}
     </div>
   );

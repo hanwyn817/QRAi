@@ -1,5 +1,7 @@
+import { ReportStatus } from "../components/ReportStatus";
+import { Badge, Button, MessageBar, MessageBarBody } from "@fluentui/react-components";
 import React, { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronRight, Cpu, Download, FileDown, FileText, Layers3, RefreshCw } from "lucide-react";
+import { CalendarLtrRegular, ChevronRightRegular, BrainCircuitRegular, ArrowDownloadRegular, DocumentArrowDownRegular, DocumentTextRegular, LayerRegular, ArrowClockwiseRegular } from "@fluentui/react-icons";
 import { ReportReader } from "../components/ReportReader";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -114,9 +116,9 @@ function ReportView({ reportId }: { reportId: string }) {
   if (!report) {
     return (
       <section className="report-state" role="status">
-        <FileText size={30}/>
+        <DocumentTextRegular fontSize={30}/>
         {loading ? "正在加载报告…" : message}
-        {!loading && <><button onClick={loadReport}>重新加载</button><Link to="/">返回工作台</Link></>}
+        {!loading && <><Button onClick={loadReport}>重新加载</Button><Link to="/">返回工作台</Link></>}
       </section>
     );
   }
@@ -124,34 +126,34 @@ function ReportView({ reportId }: { reportId: string }) {
   return (
     <div className="report-page">
       <nav className="crumbs" aria-label="所在位置">
-        <Link to="/">工作台</Link><ChevronRight size={15}/>
-        <Link to={`/projects/${report.project_id}`}>项目详情</Link><ChevronRight size={15}/>报告预览
+        <Link to="/">工作台</Link><ChevronRightRegular fontSize={15}/>
+        <Link to={`/projects/${report.project_id}`}>项目详情</Link><ChevronRightRegular fontSize={15}/>报告预览
       </nav>
       <header className="report-heading">
         <div className="report-title">
           <h1>{fullTitle}</h1>
-          <span className="version-tag">V{report.version}</span>
-          <span className={`report-state-tag ${report.status}`}>{statusLabels[report.status] ?? report.status}</span>
+          <Badge appearance="tint" color="brand">V{report.version}</Badge>
+          <ReportStatus status={report.status}>{statusLabels[report.status] ?? report.status}</ReportStatus>
         </div>
         <div className="report-exports">
-          {exportLink && <a href={exportLink} target="_blank" rel="noreferrer"><Download size={16}/>下载导出文件</a>}
-          <button onClick={handleExport} disabled={loading || exporting}>
-            <FileDown size={17}/>{exporting ? "导出中…" : "导出 Word"}
-          </button>
+          {exportLink && <a href={exportLink} target="_blank" rel="noreferrer"><ArrowDownloadRegular fontSize={16}/>下载导出文件</a>}
+          <Button appearance="primary" onClick={handleExport} disabled={loading || exporting}>
+            <DocumentArrowDownRegular fontSize={17}/>{exporting ? "导出中…" : "导出 Word"}
+          </Button>
         </div>
         <div className="report-facts">
-          <span><CalendarDays/>生成于 {formatMinute(report.created_at)}</span>
-          <span><Cpu/>模型 {report.model_name ?? "-"}</span>
-          <span><Layers3/>Token {tokenSummary}</span>
+          <span><CalendarLtrRegular/>生成于 {formatMinute(report.created_at)}</span>
+          <span><BrainCircuitRegular/>模型 {report.model_name ?? "-"}</span>
+          <span><LayerRegular/>Token {tokenSummary}</span>
         </div>
       </header>
-      {message && <div className="error" role="alert">{message}</div>}
-      {report.error_message && <div className="error" role="alert">{report.error_message}</div>}
+      {message && <MessageBar intent="error"><MessageBarBody>{message}</MessageBarBody></MessageBar>}
+      {report.error_message && <MessageBar intent="error"><MessageBarBody>{report.error_message}</MessageBarBody></MessageBar>}
       {content ? <ReportReader html={reportHtml}/> : (
         <section className="report-state" role="status">
-          <FileText size={30}/>
+          <DocumentTextRegular fontSize={30}/>
           {loading ? "正在刷新…" : report.status === "running" ? "报告生成中，请稍后刷新" : "暂无报告内容"}
-          <button className="ghost" onClick={loadReport} disabled={loading || exporting}><RefreshCw size={16}/>刷新报告</button>
+          <Button onClick={loadReport} disabled={loading || exporting}><ArrowClockwiseRegular fontSize={16}/>刷新报告</Button>
         </section>
       )}
     </div>

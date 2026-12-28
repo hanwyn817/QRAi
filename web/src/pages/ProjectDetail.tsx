@@ -1,5 +1,7 @@
+import { ReportStatus } from "../components/ReportStatus";
+import { Button, Field, MessageBar, MessageBarBody, MessageBarActions, Select, Tab, TabList, Textarea } from "@fluentui/react-components";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Paperclip, FileText, Sparkles, History, ExternalLink, Trash2, X, ChevronRight } from "lucide-react";
+import { ClipboardTextLtrRegular, AttachRegular, DocumentTextRegular, SparkleRegular, HistoryRegular, OpenRegular, DeleteRegular, DismissRegular, ChevronRightRegular } from "@fluentui/react-icons";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { extractTextFromFile } from "../lib/fileText";
@@ -1457,14 +1459,14 @@ export default function ProjectDetail() {
   if (!ready) {
     return <div className="empty" role="status">
       {loadError || "正在加载项目…"}
-      {loadError && <p><Link className="link" to="/">返回工作台</Link>　<button onClick={() => loadProject(true)}>重试</button></p>}
+      {loadError && <p><Link className="link" to="/">返回工作台</Link>　<Button appearance="subtle" onClick={() => loadProject(true)}>重试</Button></p>}
     </div>;
   }
 
   const sections = [
-    { id: "info", label: "评估信息", icon: ClipboardList },
-    { id: "files", label: "参考资料", icon: Paperclip },
-    { id: "template", label: "报告模板", icon: FileText }
+    { id: "info", label: "评估信息", icon: ClipboardTextLtrRegular },
+    { id: "files", label: "参考资料", icon: AttachRegular },
+    { id: "template", label: "报告模板", icon: DocumentTextRegular }
   ] as const;
   const selectSection = (next: typeof section) => {
     setSection(next);
@@ -1478,10 +1480,12 @@ export default function ProjectDetail() {
     <div className="project-detail">
       <ReportHeader title={projectTitle} status={status} loading={loading} dirty={dirty}
         isStreaming={isStreaming} reportCount={reports.length} onSaveAll={handleSaveAll}/>
-      {message && <div className="project-notice" role="status">
-        <span>{message}</span>
-        <button aria-label="关闭提示" onClick={() => setMessage(null)}><X size={17}/></button>
-      </div>}
+      {message && <MessageBar className="project-notice" role="status">
+        <MessageBarBody>{message}</MessageBarBody>
+        <MessageBarActions containerAction={
+          <Button appearance="subtle" aria-label="关闭提示" onClick={() => setMessage(null)} icon={<DismissRegular/>}/>
+        }/>
+      </MessageBar>}
 
       {phase && <GenerationPanel key={run.started} {...run} phase={phase}
         steps={workflowSteps} current={currentStep} selected={reviewStep} review={setReviewStep}
@@ -1495,13 +1499,13 @@ export default function ProjectDetail() {
 
       {!isStreaming && <div className="project-layout">
         <section id="editor" className="sheet">
-          <div className="editor-nav" role="group" aria-label="项目内容">
+          <TabList selectedValue={section} className="editor-nav" aria-label="项目内容">
             {sections.map(({ id, label, icon: Icon }) => (
-              <button key={id} aria-pressed={section === id} onClick={() => setSection(id)}>
-                <Icon size={17}/>{label}
-              </button>
+              <Tab key={id} value={id} icon={<Icon/>} onClick={() => setSection(id)}>
+                {label}
+              </Tab>
             ))}
-          </div>
+          </TabList>
           <fieldset disabled={loading} className="editor-body" aria-label={sections.find(item => item.id === section)?.label}>
             {section === "info" && <ProjectSettings inputs={inputs} onInputChange={editInput}
               riskMethods={RISK_METHODS} evalTools={EVAL_TOOLS}/>}
@@ -1517,58 +1521,58 @@ export default function ProjectDetail() {
               ))}
             </div>}
             {section === "template" && <div className="template-workspace">
-              <label>报告模板
-                <select value={inputs.templateId} onChange={e => handleTemplateSelect(e.target.value)}>
+              <Field label="报告模板">
+                <Select value={inputs.templateId} onChange={e => handleTemplateSelect(e.target.value)}>
                   <option value="">不使用模板</option>
                   {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
+                </Select>
+              </Field>
               {selectedTemplate?.description && <p>{selectedTemplate.description}</p>}
               {!templates.length && <p>暂无可用模板，可直接填写正文或联系管理员添加。</p>}
-              {templateError && <div role="alert">{templateError} <button className="subtle" onClick={() => setTemplateRetry(n => n + 1)}>重试</button></div>}
-              <label>模板正文
-                <textarea value={templateDraft} disabled={templatePending || !!templateError}
+              {templateError && <div role="alert">{templateError} <Button onClick={() => setTemplateRetry(n => n + 1)}>重试</Button></div>}
+              <Field label="模板正文">
+                <Textarea resize="vertical" value={templateDraft} disabled={templatePending || !!templateError}
                   onChange={e => setTemplateDraft(e.target.value)}
                   placeholder={templatePending ? "正在载入模板…" : "选择上方模板或输入自定义内容"}/>
-              </label>
+              </Field>
               <p>保存设置仅记录模板选择。正文修改用于本次评估，离开页面后不会保留。</p>
-              {draftChanged && <button className="subtle" onClick={() => {
+              {draftChanged && <Button onClick={() => {
                 if (window.confirm("放弃正文修改并恢复原文？")) setTemplateDraft(templateSource);
-              }}>恢复原文</button>}
+              }}>恢复原文</Button>}
             </div>}
           </fieldset>
         </section>
 
         <aside className="sheet assessment-summary">
-          <h2><Sparkles size={20}/>评估配置</h2>
+          <h2><SparkleRegular fontSize={20}/>评估配置</h2>
           <ModelSettings models={textModels} value={resolvedTextModelId} disabled={loading}
             onChange={value => editInput("textModelId", value)}/>
           <dl>
             <div><dt>识别方法</dt><dd>{inputs.riskMethod}</dd></div>
             <div><dt>评估工具</dt><dd>{inputs.evalTool}</dd></div>
-            <div><dt>参考资料</dt><dd><button onClick={() => selectSection("files")}>{files.length} 个文件<ChevronRight size={15}/></button></dd></div>
-            <div><dt>报告模板</dt><dd><button onClick={() => selectSection("template")}>
-              {templateError ? "加载失败" : draftChanged ? "已自定义" : selectedTemplate?.name || "未选择"}<ChevronRight size={15}/>
-            </button></dd></div>
+            <div><dt>参考资料</dt><dd><Button appearance="subtle" onClick={() => selectSection("files")}>{files.length} 个文件<ChevronRightRegular fontSize={15}/></Button></dd></div>
+            <div><dt>报告模板</dt><dd><Button appearance="subtle" onClick={() => selectSection("template")}>
+              {templateError ? "加载失败" : draftChanged ? "已自定义" : selectedTemplate?.name || "未选择"}<ChevronRightRegular fontSize={15}/>
+            </Button></dd></div>
           </dl>
           {!resolvedTextModelId && <p>暂无可用模型，请联系管理员配置。</p>}
           {templateError && <p>请重新加载或更换报告模板。</p>}
-          <button className="run" onClick={handleCreateReport} disabled={startDisabled}>
-            <Sparkles size={17}/>{dirty ? "保存并开始评估" : "开始评估"}
-          </button>
+          <Button appearance="primary" className="run" onClick={handleCreateReport} disabled={startDisabled}>
+            <SparkleRegular fontSize={17}/>{dirty ? "保存并开始评估" : "开始评估"}
+          </Button>
           <small>每次评估会生成新的报告版本</small>
         </aside>
       </div>}
 
       <section className="sheet history" id="versions">
-        <h2><History size={20}/>报告版本 <small>{reports.length}</small></h2>
-        {phase === "interrupted" && <button className="subtle" onClick={() => loadProject()}>刷新报告版本</button>}
-        {!reports.length && <div className="no-versions"><FileText size={23}/>暂无报告，开始评估后可在这里查看历史版本。</div>}
+        <h2><HistoryRegular fontSize={20}/>报告版本 <small>{reports.length}</small></h2>
+        {phase === "interrupted" && <Button onClick={() => loadProject()}>刷新报告版本</Button>}
+        {!reports.length && <div className="no-versions"><DocumentTextRegular fontSize={23}/>暂无报告，开始评估后可在这里查看历史版本。</div>}
         {reports.map(report => (
           <article key={report.id} className={highlightedReportId === report.id ? "new-version" : ""}>
             <a href={`/reports/${report.id}`} target="_blank" rel="noopener noreferrer">
-              <strong>版本 {report.version}<ExternalLink size={15}/></strong>
-              <span className={`status-pill status-${report.status}`}>{statusLabels[report.status] ?? report.status}</span>
+              <strong>版本 {report.version}<OpenRegular fontSize={15}/></strong>
+              <ReportStatus status={report.status}>{statusLabels[report.status] ?? report.status}</ReportStatus>
               <time>{formatMinute(report.created_at)}</time>
               {report.model_name && <span>{report.model_name}</span>}
               <span>Token {report.total_tokens ?? "—"}
@@ -1576,9 +1580,9 @@ export default function ProjectDetail() {
                   ? `（输入 ${report.prompt_tokens ?? "—"} / 输出 ${report.completion_tokens ?? "—"}）` : ""}
               </span>
             </a>
-            <button disabled={loading} aria-label={`删除版本 ${report.version}`} onClick={() => handleDeleteReport(report.id, report.version)}>
-              <Trash2 size={16}/>
-            </button>
+            <Button appearance="subtle" disabled={loading} aria-label={`删除版本 ${report.version}`} onClick={() => handleDeleteReport(report.id, report.version)}>
+              <DeleteRegular fontSize={16}/>
+            </Button>
           </article>
         ))}
       </section>

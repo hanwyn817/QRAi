@@ -1,157 +1,138 @@
 import React from "react";
-import { LayoutDashboard, CreditCard } from "lucide-react";
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Avatar, Badge, Button, DrawerBody, DrawerHeader, DrawerHeaderTitle, OverlayDrawer, Spinner, useRestoreFocusTarget } from "@fluentui/react-components";
+import { CubeRegular, DismissRegular, DocumentCopyRegular, GridRegular, NavigationRegular, PaymentRegular, PeopleRegular } from "@fluentui/react-icons";
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
-import Dashboard from "./pages/Dashboard";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import ProjectDetail from "./pages/ProjectDetail";
-import AdminTemplates from "./pages/AdminTemplates";
-import AdminModels from "./pages/AdminModels";
-import AdminUsers from "./pages/AdminUsers";
-import ReportPreview from "./pages/ReportPreview";
-import Pricing from "./pages/Pricing";
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+const Dashboard = React.lazy(() => import("./pages/Dashboard"));
+const Login = React.lazy(() => import("./pages/Login"));
+const Register = React.lazy(() => import("./pages/Register"));
+const ProjectDetail = React.lazy(() => import("./pages/ProjectDetail"));
+const AdminTemplates = React.lazy(() => import("./pages/AdminTemplates"));
+const AdminModels = React.lazy(() => import("./pages/AdminModels"));
+const AdminUsers = React.lazy(() => import("./pages/AdminUsers"));
+const ReportPreview = React.lazy(() => import("./pages/ReportPreview"));
+const Pricing = React.lazy(() => import("./pages/Pricing"));
+
+function PageLoading() {
+  return <Spinner className="loading" label="正在加载…"/>;
+}
+
+function RequireAuth() {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) {
-    return <div className="loading">正在加载...</div>;
+    return <PageLoading/>;
   }
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-  return <>{children}</>;
+  return <Outlet/>;
 }
 
-function RequireAdmin({ children }: { children: React.ReactNode }) {
+function RequireAdmin() {
   const { user } = useAuth();
   if (!user || user.role !== "admin") {
     return <Navigate to="/" replace />;
   }
-  return <>{children}</>;
+  return <Outlet/>;
 }
 
-function Layout({ children }: { children: React.ReactNode }) {
+const destinations = [
+  ["/", "工作台", GridRegular],
+  ["/pricing", "价格方案", PaymentRegular],
+  ["/admin/templates", "模板管理", DocumentCopyRegular],
+  ["/admin/models", "模型管理", CubeRegular],
+  ["/admin/users", "用户管理", PeopleRegular]
+] as const;
+
+function Layout() {
   const { user, logout } = useAuth();
-  const plan = user?.plan ?? "free";
+  const { pathname } = useLocation();
+  const main = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    main.current?.focus({ preventScroll: true });
+  }, [pathname]);
+  const [compact, setCompact] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const navigation = (
+    <nav className="app-nav" aria-label="主导航">
+      {destinations.map(([to, label, Icon]) => {
+        if (to.startsWith("/admin") && user?.role !== "admin") return null;
+        const inWorkspace = to === "/" && /^\/(projects|reports)\//.test(pathname);
+        return (
+          <NavLink key={to} to={to} end title={label} aria-label={label}
+            className={({ isActive }) => isActive || inWorkspace ? "active" : ""}
+            onClick={() => setOpen(false)}>
+            <Icon fontSize={20}/><span>{label}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
   return (
-    <div className="app-shell">
+    <div className={compact ? "app-shell compact" : "app-shell"}>
+      <a href="#content" className="skip-link">跳到主要内容</a>
       <header className="app-header">
-        <Link className="brand" to="/">
-          <img src="/mark.svg" alt="" width="36" height="36" />
-          <span className="brand-mark">QRAi</span>
-        </Link>
-        <nav className="app-nav" aria-label="主导航">
-          <NavLink to="/" end><LayoutDashboard size={17}/>工作台</NavLink>
-          <NavLink to="/pricing"><CreditCard size={18}/>价格方案</NavLink>
-          {user?.role === "admin" ? (
-            <>
-              <NavLink to="/admin/templates">模板管理</NavLink>
-              <NavLink to="/admin/models">模型管理</NavLink>
-              <NavLink to="/admin/users">用户管理</NavLink>
-            </>
-          ) : null}
-        </nav>
+        <Button className="desktop-menu" appearance="subtle" icon={<NavigationRegular/>} onClick={() => setCompact(!compact)}
+          aria-expanded={!compact} aria-label={compact ? "展开导航" : "收起导航"}/>
+        <Button className="mobile-menu" appearance="subtle" icon={<NavigationRegular/>} onClick={() => setOpen(true)}
+          aria-expanded={open} aria-label="打开导航"/>
+        <Link className="brand" to="/"><img src="/mark.svg" alt="" width="30" height="30"/>QRAi</Link>
         <div className="app-user">
-          {user ? (
-            <>
-              <span className={`plan-badge plan-${plan}`}>{plan.toUpperCase()}</span>
-              <span className="user-email">{user.email}</span>
-              <button className="ghost" onClick={logout}>退出</button>
-            </>
-          ) : (
-            <>
-              <Link className="ghost" to="/login">登录</Link>
-              <Link className="primary" to="/register">免费注册</Link>
-            </>
-          )}
+          {user ? <>
+            <Badge color="brand" appearance="tint">{(user.plan ?? "free").toUpperCase()}</Badge>
+            <Avatar name={user.email} size={28} color="brand" title={user.email}/>
+            <span className="user-email" title={user.email}>{user.email}</span>
+            <Button appearance="subtle" onClick={logout}>退出</Button>
+          </> : <>
+            <Link to="/login">登录</Link>
+            <Link className="register-link" to="/register">免费注册</Link>
+          </>}
         </div>
       </header>
-      <main className="app-main">{children}</main>
+      <aside className="side-nav">{navigation}</aside>
+      <OverlayDrawer inertTrapFocus open={open} onOpenChange={(_, data) => setOpen(data.open)} size="small">
+        <DrawerHeader>
+          <DrawerHeaderTitle action={<Button appearance="subtle" aria-label="关闭导航" icon={<DismissRegular/>} onClick={() => setOpen(false)}/>}>QRAi</DrawerHeaderTitle>
+        </DrawerHeader>
+        <DrawerBody>{navigation}</DrawerBody>
+      </OverlayDrawer>
+      <main ref={main} className="app-main" id="content" tabIndex={-1}>
+        <React.Suspense fallback={<PageLoading/>}>
+          <Outlet/>
+        </React.Suspense>
+      </main>
     </div>
   );
 }
 
 export default function App() {
+  // Keep Fluent focus restoration active while lazy routes replace modal triggers.
+  const restoreFocus = useRestoreFocusTarget();
   return (
     <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route
-          path="/"
-          element={
-            <Layout>
-              <Dashboard />
-            </Layout>
-          }
-        />
-        <Route
-          path="/projects/:id"
-          element={
-            <RequireAuth>
-              <Layout>
-                <ProjectDetail />
-              </Layout>
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/reports/:id"
-          element={
-            <RequireAuth>
-              <Layout>
-                <ReportPreview />
-              </Layout>
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/pricing"
-          element={
-            <Layout>
-              <Pricing />
-            </Layout>
-          }
-        />
-        <Route
-          path="/admin/templates"
-          element={
-            <RequireAuth>
-              <RequireAdmin>
-                <Layout>
-                  <AdminTemplates />
-                </Layout>
-              </RequireAdmin>
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/models"
-          element={
-            <RequireAuth>
-              <RequireAdmin>
-                <Layout>
-                  <AdminModels />
-                </Layout>
-              </RequireAdmin>
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/users"
-          element={
-            <RequireAuth>
-              <RequireAdmin>
-                <Layout>
-                  <AdminUsers />
-                </Layout>
-              </RequireAdmin>
-            </RequireAuth>
-          }
-        />
-      </Routes>
+      <div {...restoreFocus} tabIndex={-1}>
+        <React.Suspense fallback={<PageLoading/>}>
+          <Routes>
+            <Route path="/login" element={<Login/>}/>
+            <Route path="/register" element={<Register/>}/>
+            <Route element={<Layout/>}>
+              <Route path="/" element={<Dashboard/>}/>
+              <Route path="/pricing" element={<Pricing/>}/>
+              <Route element={<RequireAuth/>}>
+                <Route path="/projects/:id" element={<ProjectDetail/>}/>
+                <Route path="/reports/:id" element={<ReportPreview/>}/>
+                <Route element={<RequireAdmin/>}>
+                  <Route path="/admin/templates" element={<AdminTemplates/>}/>
+                  <Route path="/admin/models" element={<AdminModels/>}/>
+                  <Route path="/admin/users" element={<AdminUsers/>}/>
+                </Route>
+              </Route>
+            </Route>
+          </Routes>
+        </React.Suspense>
+      </div>
     </AuthProvider>
   );
 }

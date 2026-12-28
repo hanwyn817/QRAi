@@ -1,3 +1,4 @@
+import { Select } from "@fluentui/react-components";
 import React from "react";
 
 export interface ModelOption {
@@ -20,7 +21,7 @@ export function ModelSettings({ className, models, value, onChange, disabled }: 
     return (
         <div className={`model-select ${className ?? ""}`.trim()}>
             <span className="muted small">评估模型（OpenAI 兼容）</span>
-            <select
+            <Select
                 aria-label="评估模型"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
@@ -36,7 +37,7 @@ export function ModelSettings({ className, models, value, onChange, disabled }: 
                         </option>
                     ))
                 )}
-            </select>
+            </Select>
         </div>
     );
 }

@@ -1,6 +1,8 @@
+import { Badge, Button, Card, Field, Input, SearchBox, Spinner } from "@fluentui/react-components";
+import { Modal } from "../components/Modal";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, BookOpen, FileText, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowRightRegular, BookOpenRegular, DocumentTextRegular, FolderOpenRegular, AddRegular, DeleteRegular } from "@fluentui/react-icons";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
@@ -28,7 +30,6 @@ export default function Dashboard() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -53,12 +54,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     setError("");
-    if (panel) {
-      dialog.current?.showModal();
-      input.current?.focus();
-    } else {
-      dialog.current?.close();
-    }
+    input.current?.focus();
   }, [panel]);
 
   async function submit(event: React.FormEvent) {
@@ -70,6 +66,7 @@ export default function Dashboard() {
       return;
     }
     if (!user) {
+      setPanel(null);
       navigate("/login", { state: { from: "/", draft: title.trim() } });
       return;
     }
@@ -77,8 +74,10 @@ export default function Dashboard() {
     setError("");
     if (panel === "create") {
       const result = await api.createProject(title.trim());
-      if (result.data) navigate(`/projects/${result.data.id}`);
-      else setError(result.error ?? "创建失败");
+      if (result.data) {
+        setPanel(null);
+        navigate(`/projects/${result.data.id}`);
+      } else setError(result.error ?? "创建失败");
     } else {
       const result = await api.deleteProject(panel.id);
       if (result.error) setError(result.error);
@@ -93,75 +92,74 @@ export default function Dashboard() {
   const filtered = projects.filter(item => item.title.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <div className="dashboard">
-      <section className="hero-card">
-        <h1><span>AI</span> 驱动的<wbr/>质量风险评估</h1>
-        <p>依据 ICH 与 GMP 规范，智能分析质量风险，快速生成专业评估报告。</p>
+      <section className={user ? "workspace-intro" : "hero-card"}>
+        {user ? <h1>工作台</h1> : <>
+          <h1><span>AI</span> 驱动的<wbr/>质量风险评估</h1>
+          <p>依据 ICH 与 GMP 规范，智能分析质量风险，快速生成专业评估报告。</p>
+        </>}
         <div className="hero-actions">
-          <button disabled={authLoading} onClick={() => setPanel("create")}><Plus size={19}/>新建评估项目</button>
-          <button className="outline" onClick={() => setPanel("guide")}><BookOpen size={18}/>使用指南</button>
+          <Button appearance="primary" disabled={authLoading} onClick={() => setPanel("create")}><AddRegular fontSize={19}/>新建评估项目</Button>
+          <Button onClick={() => setPanel("guide")}><BookOpenRegular fontSize={18}/>使用指南</Button>
         </div>
       </section>
       <section className="workspace">
         <div className="workspace-heading">
-          <h2><FolderOpen size={23}/>我的项目</h2>
+          <h2><FolderOpenRegular fontSize={23}/>我的项目</h2>
           {user && projects.length > 0 && (
-            <label className="search"><Search size={17}/>
-              <input type="search" aria-label="搜索项目" placeholder="搜索项目名称" value={query} onChange={e => setQuery(e.target.value)}/>
-            </label>
+            <SearchBox aria-label="搜索项目" placeholder="搜索项目名称" value={query} onChange={(_, data) => setQuery(data.value)}/>
           )}
         </div>
-        {authLoading || (user && pending) ? <div className="placeholder" role="status">正在加载项目…</div>
+        {authLoading || (user && pending) ? <div className="placeholder"><Spinner label="正在加载项目…"/></div>
           : !user ? (
             <div className="placeholder">
               <img src="/folder.svg" width="138" alt=""/>
               <h3>登录后查看你的项目</h3>
               <p>集中管理评估项目，随时查看历史报告和版本。</p>
-              <Link to="/login">立即登录 <ArrowRight size={16}/></Link>
+              <Link to="/login">立即登录 <ArrowRightRegular fontSize={16}/></Link>
             </div>
-          ) : listError ? <div className="placeholder" role="alert">{listError}<button onClick={() => setRefresh(n => n + 1)}>重新加载</button></div>
-          : !projects.length ? <div className="placeholder"><h3>还没有评估项目</h3><button onClick={() => setPanel("create")}>创建第一个项目</button></div>
-          : !filtered.length ? <div className="placeholder">未找到匹配的项目<button className="outline" onClick={() => setQuery("")}>清空搜索</button></div>
+          ) : listError ? <div className="placeholder" role="alert">{listError}<Button appearance="primary" onClick={() => setRefresh(n => n + 1)}>重新加载</Button></div>
+          : !projects.length ? <div className="placeholder"><h3>还没有评估项目</h3><Button appearance="primary" onClick={() => setPanel("create")}>创建第一个项目</Button></div>
+          : !filtered.length ? <div className="placeholder">未找到匹配的项目<Button onClick={() => setQuery("")}>清空搜索</Button></div>
           : <div className="project-grid">
             {filtered.map(project => (
-              <article key={project.id} className="project-card">
+              <Card key={project.id} className="project-card">
                 <Link to={`/projects/${project.id}`}>
-                  <FileText size={22}/>
+                  <DocumentTextRegular fontSize={22}/>
                   <h3>{project.title}</h3>
-                  <span>{project.status === "completed" ? "已完成" : project.status === "draft" ? "草稿" : project.status} · {project.report_count ?? 0} 个版本</span>
+                  <span><Badge appearance="tint" color={project.status === "completed" ? "success" : "informative"}>{project.status === "completed" ? "已完成" : project.status === "draft" ? "草稿" : project.status}</Badge> · {project.report_count ?? 0} 个版本</span>
                   <small>最近完成　{formatMinute(project.latest_completed_at)}</small>
                 </Link>
-                <button className="icon-btn" aria-label={`删除项目 ${project.title}`} onClick={() => setPanel(project)}><Trash2 size={17}/></button>
-              </article>
+                <Button appearance="subtle" icon={<DeleteRegular fontSize={18}/>} className="icon-btn" aria-label={`删除项目 ${project.title}`} onClick={() => setPanel(project)}/>
+              </Card>
             ))}
           </div>}
       </section>
-      <dialog ref={dialog} aria-labelledby="panel-title" onCancel={e => busy ? e.preventDefault() : setPanel(null)}>
-        <button className="icon-btn" aria-label="关闭" disabled={busy} onClick={() => setPanel(null)}><X size={20}/></button>
-        <h2 id="panel-title">{panel === "guide" ? "使用指南" : panel === "create" ? "新建评估项目" : "删除项目？"}</h2>
+      <Modal open={!!panel} busy={busy} onClose={() => setPanel(null)}
+        title={panel === "guide" ? "使用指南" : panel === "create" ? "新建评估项目" : "删除项目？"}>
         {panel === "guide" ? <>
           <ol>
             <li>填写项目名称，登录后确认创建。</li>
             <li>选择报告模板，填写评估范围和相关信息，可上传参考资料。</li>
             <li>选择模型并生成报告，核对风险分析与控制措施。历史版本可在项目内查看。</li>
           </ol>
-          <button onClick={() => setPanel("create")}>新建评估项目</button>
+          <Button appearance="primary" onClick={() => setPanel("create")}>新建评估项目</Button>
         </> : panel && <form onSubmit={submit}>
           {panel === "create" ? <>
-            <label>项目名称
-              <input ref={input} disabled={busy} required placeholder="例如：固体制剂车间洁净区风险评估" value={title}
+            <Field label="项目名称" required>
+              <Input ref={input} disabled={busy} required placeholder="例如：固体制剂车间洁净区风险评估" value={title}
                 onChange={e => { setTitle(e.target.value); setError(""); }}/>
-            </label>
+            </Field>
             {!user && <p className="muted">登录后将保留项目名称，确认后即可创建。</p>}
           </> : <p>项目「{panel.title}」的所有报告和设置将一并删除，且无法恢复。</p>}
           {error && <p role="alert" className="error">{error}</p>}
           <footer>
-            <button type="button" disabled={busy} className="outline" onClick={() => setPanel(null)}>取消</button>
-            <button disabled={busy || authLoading} className={panel === "create" ? "" : "remove"}>
+            <Button type="button" disabled={busy} onClick={() => setPanel(null)}>取消</Button>
+            <Button appearance="primary" type="submit" disabled={busy || authLoading} className={panel === "create" ? "" : "remove"}>
               {busy ? "处理中…" : panel !== "create" ? "确认删除" : user ? "创建项目" : "登录并继续"}
-            </button>
+            </Button>
           </footer>
         </form>}
-      </dialog>
+      </Modal>
     </div>
   );
 }

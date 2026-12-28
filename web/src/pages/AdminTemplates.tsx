@@ -1,4 +1,5 @@
-import { CloudUpload, Copy, FileText, Pencil, Trash2 } from "lucide-react";
+import { Button, Field, Input, Tab, TabList, Table, TableBody, TableHeader, TableRow, TableCell, TableHeaderCell, Textarea } from "@fluentui/react-components";
+import { CloudArrowUpRegular, CopyRegular, DocumentTextRegular, EditRegular, DeleteRegular } from "@fluentui/react-icons";
 import { renderMarkdown } from "../lib/markdown";
 import React, { useState } from "react";
 import { AdminDialog, AdminHeader, AdminList, Feedback, formatMinute, useAdminList } from "../components/admin/AdminUI";
@@ -198,29 +199,29 @@ export default function AdminTemplates() {
         transfer={{ onImport: handleImportFile, onExport: handleExport }}/>
       {!creating && !editingId && <Feedback notice={notice} error={error} dismiss={dismiss}/>}
       <AdminList label="模板列表" list={list} total={templates.length} count={items.length} placeholder="搜索名称、描述或 ID">
-        <table className="admin-table templates">
-          <thead><tr><th>模板名称</th><th>描述</th><th>更新时间</th><th>操作</th></tr></thead>
-          <tbody>{items.map(item => (
-            <tr key={item.id}>
-              <td><div className="identity"><span className="symbol"><FileText/></span>
+        <Table className="admin-table templates">
+          <TableHeader><TableRow><TableHeaderCell>模板名称</TableHeaderCell><TableHeaderCell>描述</TableHeaderCell><TableHeaderCell>更新时间</TableHeaderCell><TableHeaderCell>操作</TableHeaderCell></TableRow></TableHeader>
+          <TableBody>{items.map(item => (
+            <TableRow key={item.id}>
+              <TableCell><div className="identity"><span className="symbol"><DocumentTextRegular/></span>
                 <div><strong>{item.name}</strong><small>{item.id}</small></div>
-              </div></td>
-              <td data-title="描述">{item.description || "暂无描述"}</td>
-              <td data-title="更新时间">{formatMinute(item.updated_at)}</td>
-              <td><div className="row-actions">
-                <button disabled={busy} onClick={() => handleEditStart(item.id)}><Pencil/>编辑</button>
-                <button disabled={busy} onClick={() => handleDuplicate(item.id, item.name)}><Copy/>复制</button>
-                <button className="remove" disabled={busy} onClick={() => handleDelete(item.id, item.name)}><Trash2/>删除</button>
-              </div></td>
-            </tr>
-          ))}</tbody>
-        </table>
+              </div></TableCell>
+              <TableCell data-title="描述">{item.description || "暂无描述"}</TableCell>
+              <TableCell data-title="更新时间">{formatMinute(item.updated_at)}</TableCell>
+              <TableCell><div className="row-actions">
+                <Button appearance="subtle" disabled={busy} onClick={() => handleEditStart(item.id)}><EditRegular/>编辑</Button>
+                <Button appearance="subtle" disabled={busy} onClick={() => handleDuplicate(item.id, item.name)}><CopyRegular/>复制</Button>
+                <Button appearance="subtle" className="remove" disabled={busy} onClick={() => handleDelete(item.id, item.name)}><DeleteRegular/>删除</Button>
+              </div></TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
       </AdminList>
       {creating && <AdminDialog title="上传模板" submit="确认上传" onSave={handleUpload}
         busy={loading} error={error} onCancel={() => { dismiss(); setCreating(false); setName(""); setDescription(""); setFile(null); }}>
-        <label>模板名称<input value={name} onChange={e => setName(e.target.value)}/></label>
-        <label>模板描述<input value={description} placeholder="选填，说明适用场景" onChange={e => setDescription(e.target.value)}/></label>
-        <label className="template-file"><CloudUpload/>
+        <Field label="模板名称"><Input value={name} onChange={e => setName(e.target.value)}/></Field>
+        <Field label="模板描述"><Input value={description} placeholder="选填，说明适用场景" onChange={e => setDescription(e.target.value)}/></Field>
+        <label className="template-file"><CloudArrowUpRegular/>
           <strong>{file?.name || "点击选择或拖入 Markdown 文件"}</strong>
           <small>仅支持 .md 文件</small>
           <input type="file" aria-label="Markdown 文件" accept=".md" onChange={e => setFile(e.target.files?.[0] ?? null)}/>
@@ -229,16 +230,16 @@ export default function AdminTemplates() {
       {editingId && <AdminDialog title="编辑模板" submit="保存修改" wide onSave={handleEditSave}
         busy={loading} error={error} onCancel={() => { dismiss(); handleEditCancel(); }}>
         <div className="admin-pair">
-          <label>模板名称<input value={editName} onChange={e => setEditName(e.target.value)}/></label>
-          <label>模板描述<input value={editDescription} onChange={e => setEditDescription(e.target.value)}/></label>
+          <Field label="模板名称"><Input value={editName} onChange={e => setEditName(e.target.value)}/></Field>
+          <Field label="模板描述"><Input value={editDescription} onChange={e => setEditDescription(e.target.value)}/></Field>
         </div>
         <div>
-          <div className="view-options">
-            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>编辑正文</button>
-            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>预览</button>
-          </div>
+          <TabList className="view-options" selectedValue={preview ? "preview" : "edit"} aria-label="模板视图">
+            <Tab value="edit" onClick={() => setPreview(false)}>编辑正文</Tab>
+            <Tab value="preview" onClick={() => setPreview(true)}>预览</Tab>
+          </TabList>
           {preview ? <div className="template-body markdown-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(editContent) }}/>
-            : <textarea className="template-body" aria-label="模板内容" value={editContent} onChange={e => setEditContent(e.target.value)}/>}
+            : <Textarea resize="vertical" className="template-body" aria-label="模板内容" value={editContent} onChange={e => setEditContent(e.target.value)}/>}
         </div>
       </AdminDialog>}
     </div>

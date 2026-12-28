@@ -9,7 +9,8 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "lucide-react": "^0.468.0",
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-icons": "^2.0.348",
     "mammoth": "^1.7.0",
     "markdown-it": "^14.1.0",
     "pdfjs-dist": "^4.4.168",
