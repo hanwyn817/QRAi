@@ -10,6 +10,7 @@ export interface ProjectFile {
 }
 
 interface UploadPanelProps {
+    projectId: string;
     disabled: boolean;
     title: string;
     description: string;
@@ -24,6 +25,7 @@ interface UploadPanelProps {
 }
 
 export function UploadPanel({
+    projectId,
     disabled,
     title,
     description,
@@ -82,7 +84,7 @@ export function UploadPanel({
                 {files.filter((f) => f.type === type).map((file) => (
                     <div key={file.id} className="file-item">
                         <div>
-                            <span>{file.filename}</span>
+                            <a href={`${import.meta.env.VITE_API_BASE ?? ""}/api/projects/${projectId}/files/${file.id}/download`} download={file.filename} title="下载文件">{file.filename}</a>
                             <span className="muted"> · {file.status === "parsed" ? "已解析" : file.status === "uploaded" ? "已上传" : file.status}</span>
                         </div>
                         <Button appearance="subtle" disabled={disabled} className="text-button" onClick={() => onDeleteFile(file.id, file.filename)}>

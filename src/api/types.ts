@@ -6,6 +6,7 @@ export type PreparedStatement = {
 };
 
 export type Database = {
+  transaction(run: (execute: (sql: string, ...args: unknown[]) => number) => void): void;
   prepare(query: string): PreparedStatement;
 };
 

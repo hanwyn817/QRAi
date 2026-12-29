@@ -126,7 +126,7 @@ export default function Dashboard() {
                 <Link to={`/projects/${project.id}`}>
                   <DocumentTextRegular fontSize={22}/>
                   <h3>{project.title}</h3>
-                  <span><Badge appearance="tint" color={project.status === "completed" ? "success" : "informative"}>{project.status === "completed" ? "已完成" : project.status === "draft" ? "草稿" : project.status}</Badge> · {project.report_count ?? 0} 个版本</span>
+                  <span>{!!project.is_example && <Badge appearance="tint">示例</Badge>} <Badge appearance="tint" color={project.status === "completed" ? "success" : "informative"}>{project.status === "completed" ? "已完成" : project.status === "draft" ? "草稿" : project.status}</Badge> · {project.report_count ?? 0} 个版本</span>
                   <small>最近完成　{formatMinute(project.latest_completed_at)}</small>
                 </Link>
                 <Button appearance="subtle" icon={<DeleteRegular fontSize={18}/>} className="icon-btn" aria-label={`删除项目 ${project.title}`} onClick={() => setPanel(project)}/>

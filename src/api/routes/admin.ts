@@ -1,3 +1,4 @@
+import { initializeExample } from "../../example";
 import { Hono } from "hono";
 import { requireAdmin, hashPassword } from "../auth";
 import { nowIso, readR2Text } from "../utils";
@@ -533,6 +534,7 @@ app.post("/users", requireAdmin, async (c) => {
     )
         .bind(userId, email, hash, salt, plan, createdAt)
         .run();
+    initializeExample(c.env, userId);
     await resetUserQuotaForPlan(c.env, userId, plan, plan === "free" ? createdAt : undefined);
 
     return c.json({ id: userId, email, role: "user", plan });

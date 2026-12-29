@@ -1,3 +1,4 @@
+import { initializeExample } from "../../example";
 import { Hono } from "hono";
 import {
     clearSession,
@@ -41,6 +42,7 @@ app.post("/register", async (c) => {
     )
         .bind(userId, email, hash, salt, role, plan, createdAt)
         .run();
+    initializeExample(c.env, userId);
     await resetUserQuotaForPlan(c.env, userId, plan, createdAt);
 
     const session = await createSession(c.env, userId);

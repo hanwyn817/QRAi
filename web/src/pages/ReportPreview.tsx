@@ -102,6 +102,15 @@ function ReportView({ reportId }: { reportId: string }) {
   const titleSuffix = reportTitleBase.endsWith("报告") ? "" : "报告";
   const fullTitle = reportTitleBase ? `${reportTitleBase}${titleSuffix}` : "报告";
 
+  const downloadMarkdown = () => {
+    const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${fullTitle}-V${report?.version}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const statusLabels: Record<string, string> = {
     completed: "已完成", running: "生成中", pending: "排队中", failed: "生成失败", aborted: "已停止"
   };
@@ -137,6 +146,7 @@ function ReportView({ reportId }: { reportId: string }) {
         </div>
         <div className="report-exports">
           {exportLink && <a href={exportLink} target="_blank" rel="noreferrer"><ArrowDownloadRegular fontSize={16}/>下载导出文件</a>}
+          <Button onClick={downloadMarkdown} disabled={loading || !content}>下载 Markdown</Button>
           <Button appearance="primary" onClick={handleExport} disabled={loading || exporting}>
             <DocumentArrowDownRegular fontSize={17}/>{exporting ? "导出中…" : "导出 Word"}
           </Button>

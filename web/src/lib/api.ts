@@ -181,6 +181,7 @@ export const api = {
   async listProjects() {
     return request<{
       projects: Array<{
+        is_example: number;
         id: string;
         title: string;
         status: string;
@@ -204,7 +205,7 @@ export const api = {
   },
   async getProject(id: string) {
     return request<{
-      project: { id: string; title: string; status: string };
+      project: { is_example: number; id: string; title: string; status: string };
       inputs: {
         scope: string | null;
         background: string | null;

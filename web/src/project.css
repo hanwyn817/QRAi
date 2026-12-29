@@ -67,6 +67,7 @@
 .assessment-summary .run:not(.danger):enabled { box-shadow: 0 4px 9px #255df52b; }
 .assessment-summary small { display: block; font-size: 12px; color: var(--muted); text-align: center; margin-top: 12px; }
 .assessment-summary p { color: #9a4b0a; }
+.project-detail :is(.example-notice, .file-item) a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .project-detail .project-notice { position: sticky; top: var(--offset); z-index: 4; overflow-wrap: anywhere; }
 .project-notice + .project-layout .assessment-summary { top: calc(var(--offset) + 95px); }
 .upload-box h4 { font-size: 16px; margin: 0; }

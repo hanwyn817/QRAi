@@ -45,6 +45,16 @@ export class SqliteDatabase implements DatabaseInterface {
     this.db.pragma("foreign_keys = ON");
   }
 
+  close() {
+    this.db.close();
+  }
+
+  transaction(run: Parameters<DatabaseInterface["transaction"]>[0]) {
+    this.db.transaction(() => {
+      run((sql, ...args) => this.db.prepare(sql).run(...args).changes);
+    })();
+  }
+
   prepare(query: string): PreparedStatement {
     const statement = this.db.prepare(query) as unknown as StatementRunner;
     return new SqliteStatement(statement);

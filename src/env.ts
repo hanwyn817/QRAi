@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { withExampleAssets } from "./example";
 import OSS from "ali-oss";
 import type { Env } from "./api/types";
 import { LocalBucket } from "./localBucket";
@@ -39,9 +40,9 @@ export const createEnv = (): Env => {
 
   const env: Env = {
     DB: new SqliteDatabase(dbPath),
-    BUCKET: useLocalStorage
+    BUCKET: withExampleAssets(useLocalStorage
       ? new LocalBucket(process.env.LOCAL_STORAGE_PATH ?? "./data/files")
-      : buildOssBucket(),
+      : buildOssBucket()),
     APP_ENV: process.env.APP_ENV ?? "production",
     APP_ORIGIN: process.env.APP_ORIGIN ?? `http://localhost:${process.env.PORT ?? 8787}`,
     ADMIN_BOOTSTRAP_KEY: process.env.ADMIN_BOOTSTRAP_KEY,

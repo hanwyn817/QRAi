@@ -1,6 +1,7 @@
+import { initializeExample } from "../../example";
 import { Hono } from "hono";
 import { requireAuth } from "../auth";
-import { nowIso, putR2Text, readR2Text } from "../utils";
+import { nowIso, putR2Text } from "../utils";
 import {
     deleteProjectResources,
     normalizeProcessSteps,
@@ -31,13 +32,17 @@ app.post("/", requireAuth, async (c) => {
 });
 
 app.get("/", requireAuth, async (c) => {
+    const userId = c.get("user")!.id;
+    const pending = await c.env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND example_pending = 1")
+        .bind(userId).first();
+    if (pending) initializeExample(c.env, userId);
     const rows = await c.env.DB.prepare(
-        "SELECT id, title, status, created_at, updated_at, " +
+        "SELECT id, title, status, is_example, created_at, updated_at, " +
         "(SELECT COUNT(1) FROM reports r WHERE r.project_id = projects.id) as report_count, " +
         "(SELECT MAX(created_at) FROM reports r WHERE r.project_id = projects.id AND r.status = 'completed') as latest_completed_at " +
         "FROM projects WHERE owner_id = ? ORDER BY updated_at DESC"
     )
-        .bind(c.get("user")?.id)
+        .bind(userId)
         .all();
     return c.json({ projects: rows.results ?? [] });
 });
@@ -45,7 +50,7 @@ app.get("/", requireAuth, async (c) => {
 app.get("/:id", requireAuth, async (c) => {
     const projectId = c.req.param("id");
     const project = await c.env.DB.prepare(
-        "SELECT id, title, status, created_at, updated_at FROM projects WHERE id = ? AND owner_id = ?"
+        "SELECT id, title, status, is_example, created_at, updated_at FROM projects WHERE id = ? AND owner_id = ?"
     )
         .bind(projectId, c.get("user")?.id)
         .first();
@@ -199,6 +204,20 @@ app.post("/:id/files", requireAuth, async (c) => {
         .run();
 
     return c.json({ id, filename: file.name, status });
+});
+
+app.get("/:id/files/:fileId/download", requireAuth, async (c) => {
+    const file = await c.env.DB.prepare(
+        "SELECT f.file_key, f.filename FROM project_files f JOIN projects p ON p.id = f.project_id WHERE p.id = ? AND f.id = ? AND p.owner_id = ?"
+    ).bind(c.req.param("id"), c.req.param("fileId"), c.get("user")!.id)
+        .first<{ file_key: string; filename: string }>();
+    const object = file && await c.env.BUCKET.get(file.file_key);
+    if (!file || !object) return c.json({ error: "文件不存在" }, 404);
+    return new Response(await object.arrayBuffer(), { headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(file.filename),
+        "Cache-Control": "private, no-store"
+    } });
 });
 
 app.delete("/:id/files/:fileId", requireAuth, async (c) => {

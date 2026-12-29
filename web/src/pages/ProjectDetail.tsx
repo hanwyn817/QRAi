@@ -112,6 +112,7 @@ export default function ProjectDetail() {
   const [templateError, setTemplateError] = useState("");
   const [templatePending, setTemplatePending] = useState(false);
   const [templateRetry, setTemplateRetry] = useState(0);
+  const [isExample, setIsExample] = useState(false);
   const [projectTitle, setProjectTitle] = useState("");
   const [status, setStatus] = useState("");
   const [inputs, setInputs] = useState({
@@ -661,6 +662,7 @@ export default function ProjectDetail() {
       else setMessage(result.error ?? "项目刷新失败");
       return;
     }
+    setIsExample(!!result.data.project.is_example);
     setProjectTitle(result.data.project.title);
     setStatus(result.data.project.status);
     setFiles(result.data.files);
@@ -1475,6 +1477,7 @@ export default function ProjectDetail() {
     setSection(next);
     requestAnimationFrame(() => document.getElementById("editor")?.scrollIntoView({ block: "start" }));
   };
+  const exampleReport = isExample && reports.find(r => r.version === 1 && r.model_name === "QRAi 示例");
   const statusLabels: Record<string, string> = {
     completed: "已完成", running: "生成中", failed: "失败", aborted: "已停止", pending: "待处理"
   };
@@ -1483,6 +1486,14 @@ export default function ProjectDetail() {
     <div className="project-detail">
       <ReportHeader title={projectTitle} status={status} loading={loading} dirty={dirty}
         isStreaming={isStreaming} reportCount={reports.length} onSaveAll={handleSaveAll}/>
+      {isExample && !isStreaming && <MessageBar className="example-notice" layout="multiline">
+        <MessageBarBody>
+          示例项目 · 案例与企业资料均为虚构，仅供学习。重新生成按套餐计次。
+          {exampleReport && <a href={`/reports/${exampleReport.id}`} target="_blank" rel="noopener noreferrer">
+            免费查看示例报告 <OpenRegular fontSize={14}/>
+          </a>}
+        </MessageBarBody>
+      </MessageBar>}
       {message && <MessageBar className="project-notice" role="status">
         <MessageBarBody>{message}</MessageBarBody>
         <MessageBarActions containerAction={
@@ -1514,7 +1525,7 @@ export default function ProjectDetail() {
               riskMethods={RISK_METHODS} evalTools={EVAL_TOOLS}/>}
             {section === "files" && <div className="uploads">
               {(["sop", "literature"] as const).map(type => (
-                <UploadPanel key={type} type={type} disabled={loading}
+                <UploadPanel projectId={projectId} key={type} type={type} disabled={loading}
                   title={type === "sop" ? "SOP 文件" : "文献资料"}
                   description={type === "sop" ? "用于了解现有控制措施与管理规定。" : "用于识别风险点与控制措施。"}
                   files={files} dragOver={dragOver[type]} uploadState={uploadState[type]}
