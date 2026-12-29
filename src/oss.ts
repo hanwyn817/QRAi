@@ -58,9 +58,10 @@ export class OssBucket implements Bucket {
     if (options?.httpMetadata?.contentType) {
       headers["Content-Type"] = options.httpMetadata.contentType;
     }
+    // ali-oss treats string arguments as local file paths.
     const payload =
       typeof value === "string"
-        ? value
+        ? Buffer.from(value, "utf8")
         : Buffer.isBuffer(value)
           ? value
           : Buffer.from(

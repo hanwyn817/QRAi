@@ -7,6 +7,7 @@
     "start": "tsx src/server.ts",
     "migrate": "node scripts/run-migrations.js",
     "test:example": "node --import tsx scripts/test-example.js",
+    "test:oss-upload": "node --import tsx scripts/test-oss-upload.js",
     "test:oss": "node scripts/test-oss.js"
   },
   "dependencies": {
